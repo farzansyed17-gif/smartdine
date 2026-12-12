@@ -4,26 +4,32 @@ Django settings for smartdine_backend project.
 """
 
 from pathlib import Path
+import os
+import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Security
-# Keep your existing SECRET_KEY value private.
-import os
+
+# Security Settings
 
 SECRET_KEY = os.environ.get(
     "SECRET_KEY",
     "django-insecure-smartdine-local-development-only"
 )
-DEBUG = True
+
+DEBUG = os.environ.get("DEBUG", "True").lower() == "true"
 
 ALLOWED_HOSTS = [
-    '127.0.0.1',
-    'localhost',
+    host.strip()
+    for host in os.environ.get(
+        "ALLOWED_HOSTS",
+        "127.0.0.1,localhost"
+    ).split(",")
+    if host.strip()
 ]
 
 
-# Application definition
+# Application Definition
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -43,6 +49,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -80,14 +87,14 @@ WSGI_APPLICATION = 'smartdine_backend.wsgi.application'
 # Database
 
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': dj_database_url.config(
+        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+        conn_max_age=600
+    )
 }
 
 
-# Password validation
+# Password Validation
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -116,12 +123,23 @@ USE_I18N = True
 USE_TZ = True
 
 
-# Static files
+# Static Files
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
+
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 
 
-# Default primary key
+# Default Primary Key
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
@@ -148,6 +166,9 @@ CSRF_TRUSTED_ORIGINS = [
     'http://localhost:5500',
 ]
 
-# Media Files Configuration
+
+# Media Files
+
 MEDIA_URL = '/media/'
+
 MEDIA_ROOT = BASE_DIR / 'media'
