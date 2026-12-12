@@ -1,0 +1,8 @@
+Django==6.1.4
+djangorestframework
+django-cors-headers
+Pillow
+dj-database-url
+psycopg2-binary
+whitenoise
+gunicorn
