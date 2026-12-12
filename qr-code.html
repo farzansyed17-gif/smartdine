@@ -1,0 +1,235 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartDine - QR Generator</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f5f5f5;
+    color: #222;
+}
+
+header {
+    background: #ff6b00;
+    color: white;
+    text-align: center;
+    padding: 25px 15px;
+}
+
+.container {
+    max-width: 550px;
+    margin: 35px auto;
+    padding: 0 15px;
+}
+
+.card {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 2px 10px #0001;
+    text-align: center;
+}
+
+input {
+    width: 100%;
+    padding: 13px;
+    margin: 12px 0;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 16px;
+}
+
+button {
+    width: 100%;
+    padding: 13px;
+    margin-top: 10px;
+    border: none;
+    border-radius: 6px;
+    background: #ff6b00;
+    color: white;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+#qrContainer {
+    display: none;
+    margin-top: 25px;
+}
+
+#qrcode {
+    display: flex;
+    justify-content: center;
+    padding: 15px;
+}
+
+#qrcode img,
+#qrcode canvas {
+    max-width: 100%;
+    height: auto;
+}
+
+#menuLink {
+    overflow-wrap: anywhere;
+    font-size: 13px;
+    color: #555;
+}
+
+.note {
+    background: #fff4e8;
+    padding: 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: left;
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>SmartDine</h1>
+    <p>Restaurant QR Code Generator</p>
+</header>
+
+<div class="container">
+
+    <div class="card">
+
+        <h2>Generate Restaurant QR</h2>
+
+        <p>Enter your Restaurant ID to generate its menu QR code.</p>
+
+        <input
+            type="number"
+            id="restaurantId"
+            value="1"
+            min="1"
+            placeholder="Restaurant ID"
+            required
+        >
+
+        <button id="generateButton" type="button">
+            Generate QR Code
+        </button>
+
+        <div id="qrContainer">
+
+            <h3>Your Restaurant QR Code</h3>
+
+            <div id="qrcode"></div>
+
+            <p id="menuLink"></p>
+
+            <button id="downloadButton" type="button">
+                Download QR Code
+            </button>
+
+        </div>
+
+        <p class="note">
+            Note: This QR currently uses your local development URL.
+            To let customers scan it using their phones, SmartDine must
+            be hosted online or made accessible on the same Wi-Fi network.
+        </p>
+
+    </div>
+
+</div>
+
+<script>
+let qrCode = null;
+
+const generateButton = document.getElementById("generateButton");
+const downloadButton = document.getElementById("downloadButton");
+
+generateButton.addEventListener("click", function() {
+
+    const restaurantId = document
+        .getElementById("restaurantId")
+        .value.trim();
+
+    if (!restaurantId || Number(restaurantId) < 1) {
+        alert("Please enter a valid Restaurant ID.");
+        return;
+    }
+
+    if (typeof QRCode === "undefined") {
+        alert("QR library could not load. Check your internet connection.");
+        return;
+    }
+
+    const menuUrl = new URL("menu.html", window.location.href);
+
+    menuUrl.searchParams.set("restaurant", restaurantId);
+
+    const qrContainer = document.getElementById("qrcode");
+
+    qrContainer.innerHTML = "";
+
+    qrCode = new QRCode(qrContainer, {
+        text: menuUrl.href,
+        width: 250,
+        height: 250,
+        colorDark: "#000000",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.H
+    });
+
+    document.getElementById("menuLink").innerText =
+        "Menu URL: " + menuUrl.href;
+
+    document.getElementById("qrContainer").style.display = "block";
+});
+
+
+downloadButton.addEventListener("click", function() {
+
+    const qrContainer = document.getElementById("qrcode");
+
+    const canvas = qrContainer.querySelector("canvas");
+    const image = qrContainer.querySelector("img");
+
+    let imageUrl = "";
+
+    if (canvas) {
+        imageUrl = canvas.toDataURL("image/png");
+    } else if (image) {
+        imageUrl = image.src;
+    } else {
+        alert("Please generate the QR code first.");
+        return;
+    }
+
+    const link = document.createElement("a");
+
+    link.href = imageUrl;
+    link.download = "SmartDine-Restaurant-QR.png";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+});
+
+</script>
+
+</body>
+</html>

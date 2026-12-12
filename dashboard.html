@@ -1,0 +1,679 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartDine - Owner Dashboard</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            margin: 0;
+            padding: 20px;
+            color: #222;
+        }
+
+        header {
+            background: #1f8a4c;
+            color: white;
+            padding: 22px;
+            border-radius: 12px;
+        }
+
+        .login-box, .orders-box, .card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px #0001;
+        }
+
+        .login-box {
+            max-width: 400px;
+            margin: 50px auto;
+        }
+
+        input, button, select {
+            padding: 11px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+        }
+
+        input {
+            display: block;
+            width: 100%;
+            margin: 12px 0;
+        }
+
+        button {
+            background: #1f8a4c;
+            color: white;
+            cursor: pointer;
+            border: none;
+        }
+
+        button:hover { background: #146b39; }
+
+        #logoutBtn {
+            float: right;
+            background: #b3261e;
+        }
+
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin: 22px 0;
+        }
+
+        .card h3 { color: #666; font-size: 15px; }
+        .card p { font-size: 28px; font-weight: bold; margin-bottom: 0; }
+
+        .orders-box { overflow-x: auto; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 1050px;
+        }
+
+        th, td {
+            padding: 13px;
+            border-bottom: 1px solid #ddd;
+            text-align: left;
+        }
+
+        th { background: #eaf5ed; }
+
+        #error { color: #c62828; }
+        #notice { color: #146b39; font-weight: bold; }
+
+        .refresh-info { color: #666; font-size: 13px; }
+
+        #dashboardContent { display: none; }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <button id="logoutBtn" class="hidden" onclick="logoutOwner()">
+            Logout
+        </button>
+
+        <h1>SmartDine</h1>
+        <p>Restaurant Owner Dashboard</p>
+    </header>
+
+    <!-- OWNER LOGIN -->
+    <div class="login-box" id="loginBox">
+        <h2>Owner Login</h2>
+
+        <form id="loginForm">
+            <input
+                type="text"
+                id="username"
+                placeholder="Enter username"
+                required
+            >
+
+            <input
+                type="password"
+                id="password"
+                placeholder="Enter password"
+                required
+            >
+
+            <button type="submit" id="loginButton">
+                Login
+            </button>
+        </form>
+
+        <p id="loginError" role="alert"></p>
+    </div>
+
+
+    <!-- DASHBOARD -->
+    <div id="dashboardContent">
+
+        <div class="summary">
+
+            <div class="card">
+                <h3>Total Orders</h3>
+                <p id="totalOrders">0</p>
+            </div>
+
+            <div class="card">
+                <h3>Pending Orders</h3>
+                <p id="pendingOrders">0</p>
+            </div>
+
+            <div class="card">
+                <h3>Completed Orders</h3>
+                <p id="completedOrders">0</p>
+            </div>
+
+            <div class="card">
+                <h3>Total Order Value</h3>
+                <p id="totalSales">₹0</p>
+            </div>
+
+        </div>
+
+        <div class="orders-box">
+
+            <h2>Customer Orders</h2>
+
+            <button onclick="loadOrders()">Refresh Orders</button>
+
+            <p class="refresh-info">
+                Dashboard automatically refreshes every 10 seconds.
+            </p>
+
+            <p id="notice" aria-live="polite"></p>
+            <p id="error" aria-live="polite"></p>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Order ID</th>
+                        <th>Customer</th>
+                        <th>Items</th>
+                        <th>Total</th>
+                        <th>Payment</th>
+                        <th>Order Status</th>
+                        <th>Payment Status</th>
+                    </tr>
+                </thead>
+
+                <tbody id="ordersTable">
+                    <tr>
+                        <td colspan="7">Loading orders...</td>
+                    </tr>
+                </tbody>
+            </table>
+
+        </div>
+    </div>
+
+
+<script>
+
+const API = "http://127.0.0.1:8000/api/";
+const API_URL = API + "orders/";
+
+const allowedStatuses = [
+    "Pending",
+    "Preparing",
+    "Ready",
+    "Completed"
+];
+
+const allowedPaymentStatuses = [
+    "Unpaid",
+    "Paid"
+];
+
+let knownOrderIds = null;
+let isLoading = false;
+let refreshTimer = null;
+
+
+// GET CSRF TOKEN FROM COOKIE
+function getCookie(name) {
+
+    const cookies = document.cookie.split(";");
+
+    for (let cookie of cookies) {
+
+        cookie = cookie.trim();
+
+        if (cookie.startsWith(name + "=")) {
+            return decodeURIComponent(
+                cookie.substring(name.length + 1)
+            );
+        }
+    }
+
+    return null;
+}
+
+
+// COMMON FETCH OPTIONS FOR AUTHENTICATED REQUESTS
+function secureHeaders() {
+
+    return {
+        "Content-Type": "application/json",
+        "X-CSRFToken": getCookie("csrftoken")
+    };
+}
+
+
+// GET CSRF COOKIE
+async function getCSRFToken() {
+
+    const response = await fetch(API + "csrf/", {
+        method: "GET",
+        credentials: "include"
+    });
+
+    if (!response.ok) {
+        throw new Error("Could not get CSRF token.");
+    }
+
+    if (!getCookie("csrftoken")) {
+        throw new Error("CSRF cookie not found.");
+    }
+}
+
+
+// CHECK OWNER LOGIN
+async function checkOwner() {
+    try {
+        const response = await fetch(API + "check-owner/", {
+            credentials: "include"
+        });
+
+        const result = await response.json();
+
+        if (response.ok && result.authenticated === true) {
+            showDashboard();
+        } else {
+            showLogin();
+        }
+
+    } catch (error) {
+        document.getElementById("loginError").innerText =
+            "Cannot connect to Django server.";
+
+        showLogin();
+    }
+}
+
+
+// SHOW LOGIN
+function showLogin() {
+
+    document.getElementById("loginBox").classList.remove("hidden");
+    document.getElementById("dashboardContent").style.display = "none";
+    document.getElementById("logoutBtn").classList.add("hidden");
+
+    if (refreshTimer) {
+        clearInterval(refreshTimer);
+        refreshTimer = null;
+    }
+}
+
+
+// SHOW DASHBOARD
+function showDashboard() {
+
+    document.getElementById("loginBox").classList.add("hidden");
+    document.getElementById("dashboardContent").style.display = "block";
+    document.getElementById("logoutBtn").classList.remove("hidden");
+
+    knownOrderIds = null;
+
+    loadOrders();
+
+    if (refreshTimer) {
+        clearInterval(refreshTimer);
+    }
+
+    refreshTimer = setInterval(loadOrders, 10000);
+}
+
+
+// OWNER LOGIN
+document.getElementById("loginForm").addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    const error = document.getElementById("loginError");
+    const button = document.getElementById("loginButton");
+
+    error.innerText = "";
+    button.disabled = true;
+
+    try {
+
+        await getCSRFToken();
+
+        const response = await fetch(API + "login/", {
+
+            method: "POST",
+
+            credentials: "include",
+
+            headers: secureHeaders(),
+
+            body: JSON.stringify({
+
+                username: document.getElementById("username").value,
+                password: document.getElementById("password").value
+
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.error || "Login failed.");
+        }
+
+        document.getElementById("password").value = "";
+
+        showDashboard();
+
+    } catch (err) {
+
+        error.innerText = err.message;
+
+    } finally {
+
+        button.disabled = false;
+
+    }
+
+});
+
+
+// OWNER LOGOUT
+async function logoutOwner() {
+
+    try {
+
+        await getCSRFToken();
+
+        const response = await fetch(API + "logout/", {
+
+            method: "POST",
+
+            credentials: "include",
+
+            headers: secureHeaders()
+
+        });
+
+        if (!response.ok) {
+            throw new Error("Logout failed.");
+        }
+
+        showLogin();
+
+        document.getElementById("loginError").innerText =
+            "You have logged out successfully.";
+
+    } catch (err) {
+
+        document.getElementById("error").innerText = err.message;
+
+    }
+}
+
+
+// LOAD ORDERS
+async function loadOrders() {
+
+    if (isLoading) return;
+
+    isLoading = true;
+
+    const table = document.getElementById("ordersTable");
+    const error = document.getElementById("error");
+
+    try {
+
+        const response = await fetch(API_URL, {
+            credentials: "include"
+        });
+
+        if (response.status === 401) {
+            showLogin();
+            return;
+        }
+
+        if (!response.ok) {
+            throw new Error("Could not load orders.");
+        }
+
+        const orders = await response.json();
+
+        const currentOrderIds = orders.map(order => order.id);
+
+        if (knownOrderIds !== null) {
+
+            const newOrders = orders.filter(
+                order => !knownOrderIds.includes(order.id)
+            );
+
+            if (newOrders.length > 0) {
+
+                document.getElementById("notice").innerText =
+                    "🔔 New order received! Order ID: " +
+                    newOrders.map(order => "#" + order.id).join(", ");
+            }
+        }
+
+        knownOrderIds = currentOrderIds;
+
+        table.innerHTML = "";
+
+        let pending = 0;
+        let completed = 0;
+        let sales = 0;
+
+        orders.forEach(order => {
+
+            if (order.status === "Pending") pending++;
+            if (order.status === "Completed") completed++;
+
+            sales += Number(order.total_amount);
+
+            const row = document.createElement("tr");
+
+            function addCell(value) {
+                const cell = document.createElement("td");
+                cell.textContent = value;
+                row.appendChild(cell);
+                return cell;
+            }
+
+            addCell(order.id);
+            addCell(order.customer_name);
+
+            addCell(
+                order.items.map(item =>
+                    item.item_name + " × " + item.quantity
+                ).join(", ")
+            );
+
+            addCell("₹" + order.total_amount);
+            addCell(order.payment_method);
+
+            const statusCell = addCell("");
+
+            const statusSelect = document.createElement("select");
+
+            allowedStatuses.forEach(status => {
+
+                const option = document.createElement("option");
+                option.value = status;
+                option.textContent = status;
+                statusSelect.appendChild(option);
+
+            });
+
+            statusSelect.value = order.status;
+
+            statusSelect.onchange = function() {
+                updateOrderStatus(order.id, this.value, this);
+            };
+
+            statusCell.appendChild(statusSelect);
+
+
+            const paymentCell = addCell("");
+
+            const paymentSelect = document.createElement("select");
+
+            allowedPaymentStatuses.forEach(status => {
+
+                const option = document.createElement("option");
+                option.value = status;
+                option.textContent = status;
+                paymentSelect.appendChild(option);
+
+            });
+
+            paymentSelect.value = order.payment_status;
+
+            paymentSelect.onchange = function() {
+                updatePaymentStatus(order.id, this.value, this);
+            };
+
+            paymentCell.appendChild(paymentSelect);
+
+            table.appendChild(row);
+
+        });
+
+
+        if (orders.length === 0) {
+            table.innerHTML =
+                "<tr><td colspan='7'>No orders found.</td></tr>";
+        }
+
+        document.getElementById("totalOrders").innerText = orders.length;
+        document.getElementById("pendingOrders").innerText = pending;
+        document.getElementById("completedOrders").innerText = completed;
+        document.getElementById("totalSales").innerText =
+            "₹" + sales.toFixed(2);
+
+        error.innerText = "";
+
+    } catch (err) {
+
+        console.error(err);
+        error.innerText = err.message;
+
+    } finally {
+
+        isLoading = false;
+
+    }
+}
+
+
+// UPDATE ORDER STATUS
+async function updateOrderStatus(orderId, newStatus, dropdown) {
+
+    dropdown.disabled = true;
+
+    try {
+
+        const response = await fetch(API_URL + orderId + "/", {
+
+            method: "PATCH",
+
+            credentials: "include",
+
+            headers: secureHeaders(),
+
+            body: JSON.stringify({
+                status: newStatus
+            })
+
+        });
+
+        const result = await response.json();
+
+        if (response.status === 401) {
+            showLogin();
+            return;
+        }
+
+        if (!response.ok) {
+            throw new Error(JSON.stringify(result));
+        }
+
+        document.getElementById("notice").innerText =
+            "Order #" + orderId + " status updated!";
+
+        await loadOrders();
+
+    } catch (err) {
+
+        document.getElementById("error").innerText = err.message;
+        await loadOrders();
+
+    } finally {
+
+        dropdown.disabled = false;
+
+    }
+}
+
+
+// UPDATE PAYMENT STATUS
+async function updatePaymentStatus(orderId, newStatus, dropdown) {
+
+    dropdown.disabled = true;
+
+    try {
+
+        const response = await fetch(API_URL + orderId + "/", {
+
+            method: "PATCH",
+
+            credentials: "include",
+
+            headers: secureHeaders(),
+
+            body: JSON.stringify({
+                payment_status: newStatus
+            })
+
+        });
+
+        const result = await response.json();
+
+        if (response.status === 401) {
+            showLogin();
+            return;
+        }
+
+        if (!response.ok) {
+            throw new Error(JSON.stringify(result));
+        }
+
+        document.getElementById("notice").innerText =
+            "Order #" + orderId + " payment status updated!";
+
+        await loadOrders();
+
+    } catch (err) {
+
+        document.getElementById("error").innerText = err.message;
+        await loadOrders();
+
+    } finally {
+
+        dropdown.disabled = false;
+
+    }
+}
+
+
+// START APPLICATION
+checkOwner();
+
+</script>
+
+</body>
+</html>

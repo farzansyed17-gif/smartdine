@@ -1,0 +1,621 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartDine - Digital Menu</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f5f5f5;
+    color: #222;
+}
+
+header {
+    background: #ff6b00;
+    color: white;
+    text-align: center;
+    padding: 25px 15px;
+}
+
+header h1 {
+    margin: 0 0 8px;
+}
+
+.container {
+    max-width: 900px;
+    margin: 25px auto;
+    padding: 0 15px;
+}
+
+#categories {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+}
+
+.category-btn {
+    border: none;
+    background: white;
+    padding: 10px 16px;
+    border-radius: 20px;
+    cursor: pointer;
+}
+
+.category-btn.active {
+    background: #ff6b00;
+    color: white;
+}
+
+#items {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 18px;
+}
+
+.item, .cart, .checkout {
+    background: white;
+    border-radius: 12px;
+    padding: 15px;
+    box-shadow: 0 2px 8px #0001;
+}
+
+.item img {
+    width: 100%;
+    height: 150px;
+    object-fit: cover;
+    border-radius: 8px;
+    background: #eee;
+}
+
+.price {
+    color: #ff6b00;
+    font-weight: bold;
+}
+
+button {
+    cursor: pointer;
+}
+
+.add, .place-order {
+    background: #ff6b00;
+    color: white;
+    border: none;
+    padding: 11px 16px;
+    border-radius: 6px;
+}
+
+.place-order:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.cart, .checkout {
+    margin-top: 25px;
+}
+
+.cart-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin: 12px 0;
+}
+
+.cart-row button {
+    padding: 5px 10px;
+    margin-left: 4px;
+}
+
+.checkout input,
+.checkout select {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    margin: 12px 0;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+}
+
+#orderMessage {
+    display: none;
+    margin-top: 20px;
+    padding: 20px;
+    border-radius: 10px;
+    font-weight: bold;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+}
+
+#orderMessage.show {
+    display: block !important;
+}
+
+#orderMessage.success {
+    background: #e8f8ed;
+    color: #176b35;
+    border: 2px solid #36a852;
+}
+
+#orderMessage.error {
+    background: #fff0f0;
+    color: #b42318;
+    border: 2px solid #e5aaaa;
+}
+
+.clear-message {
+    display: none;
+    margin-top: 10px;
+    background: #444;
+    color: white;
+    border: none;
+    padding: 9px 14px;
+    border-radius: 6px;
+}
+
+.clear-message.show {
+    display: inline-block;
+}
+
+@media (max-width: 500px) {
+    .cart-row {
+        align-items: flex-start;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1 id="restaurantName">SmartDine</h1>
+    <p id="restaurantDescription">Digital Restaurant Menu</p>
+</header>
+
+<div class="container">
+
+    <h2>Our Menu</h2>
+
+    <div id="categories"></div>
+
+    <div id="items">Loading menu...</div>
+
+    <div class="cart">
+        <h2>Your Cart</h2>
+
+        <div id="cartItems">No items added yet.</div>
+
+        <h3>Total: ₹<span id="total">0.00</span></h3>
+    </div>
+
+    <div class="checkout">
+
+        <h2>Customer Details</h2>
+
+        <form id="orderForm">
+
+            <input
+                type="text"
+                id="customerName"
+                placeholder="Enter your name"
+                maxlength="100"
+                required
+            >
+
+            <select id="paymentMethod" required>
+                <option value="">Select Payment Method</option>
+                <option value="Cash">Cash at Counter</option>
+                <option value="UPI">UPI</option>
+                <option value="Card">Debit/Credit Card</option>
+            </select>
+
+            <button
+                type="submit"
+                class="place-order"
+                id="placeOrderButton"
+            >
+                Place Order
+            </button>
+
+        </form>
+
+        <div id="orderMessage" role="status" aria-live="polite"></div>
+
+        <button
+            type="button"
+            id="clearMessageButton"
+            class="clear-message"
+        >
+            Dismiss Message
+        </button>
+
+    </div>
+
+</div>
+
+<script>
+const API = "http://127.0.0.1:8000/api/";
+const params = new URLSearchParams(window.location.search);
+const RESTAURANT_ID = Number(params.get("restaurant")) || 1;
+
+const MESSAGE_KEY = "smartdineOrderMessage";
+
+let menuItems = [];
+let cart = [];
+let selectedCategory = "all";
+
+
+// SHOW MESSAGE
+function showMessage(text, type) {
+    const message = document.getElementById("orderMessage");
+    const clearButton = document.getElementById("clearMessageButton");
+
+    message.textContent = text;
+    message.className = "show " + type;
+
+    clearButton.classList.add("show");
+}
+
+
+// RESTORE SAVED CONFIRMATION
+function restoreMessage() {
+    const savedMessage = sessionStorage.getItem(MESSAGE_KEY);
+
+    if (savedMessage) {
+        showMessage(savedMessage, "success");
+    }
+}
+
+
+// DISMISS CONFIRMATION
+document.getElementById("clearMessageButton").addEventListener(
+    "click",
+    function() {
+        sessionStorage.removeItem(MESSAGE_KEY);
+
+        const message = document.getElementById("orderMessage");
+
+        message.textContent = "";
+        message.className = "";
+
+        this.classList.remove("show");
+    }
+);
+
+
+// LOAD MENU
+async function loadMenu() {
+    try {
+        const response = await fetch(
+            API + "public-menu/" + RESTAURANT_ID + "/"
+        );
+
+        if (!response.ok) {
+            throw new Error("Menu could not be loaded.");
+        }
+
+        const data = await response.json();
+
+        document.getElementById("restaurantName").innerText =
+            data.restaurant.name || "SmartDine";
+
+        document.getElementById("restaurantDescription").innerText =
+            data.restaurant.description || "";
+
+        menuItems = data.items || [];
+
+        showCategories(data.categories || []);
+        showItems();
+
+    } catch (error) {
+        document.getElementById("items").innerText =
+            "Unable to load menu. Please check the server.";
+
+        console.error("Menu error:", error);
+    }
+}
+
+
+// SHOW CATEGORIES
+function showCategories(categories) {
+    const container = document.getElementById("categories");
+
+    container.innerHTML = "";
+
+    const allButton = document.createElement("button");
+
+    allButton.className = "category-btn active";
+    allButton.innerText = "All";
+    allButton.onclick = () => filterCategory("all", allButton);
+
+    container.appendChild(allButton);
+
+    categories.forEach(category => {
+        const button = document.createElement("button");
+
+        button.className = "category-btn";
+        button.innerText = category.name;
+
+        button.onclick = () => filterCategory(category.id, button);
+
+        container.appendChild(button);
+    });
+}
+
+
+// FILTER CATEGORY
+function filterCategory(categoryId, button) {
+    selectedCategory = categoryId;
+
+    document.querySelectorAll(".category-btn").forEach(btn => {
+        btn.classList.remove("active");
+    });
+
+    button.classList.add("active");
+
+    showItems();
+}
+
+
+// SHOW ITEMS
+function showItems() {
+    const container = document.getElementById("items");
+
+    container.innerHTML = "";
+
+    const filteredItems = menuItems.filter(item => {
+        return selectedCategory === "all" ||
+            String(item.category) === String(selectedCategory);
+    });
+
+    if (filteredItems.length === 0) {
+        container.innerText = "No food items available.";
+        return;
+    }
+
+    filteredItems.forEach(item => {
+        const card = document.createElement("div");
+
+        card.className = "item";
+
+        const image = document.createElement("img");
+
+        image.alt = item.name;
+
+        image.src = item.image
+            ? new URL(item.image, API).href
+            : "https://placehold.co/400x250?text=Food";
+
+        const name = document.createElement("h3");
+        name.innerText = item.name;
+
+        const description = document.createElement("p");
+        description.innerText = item.description || "";
+
+        const price = document.createElement("p");
+        price.className = "price";
+        price.innerText = "₹" + item.price;
+
+        const button = document.createElement("button");
+
+        button.className = "add";
+        button.innerText = "Add to Cart";
+
+        button.onclick = () => addToCart(item.id);
+
+        card.append(image, name, description, price, button);
+
+        container.appendChild(card);
+    });
+}
+
+
+// ADD TO CART
+function addToCart(itemId) {
+    const item = menuItems.find(i => i.id === itemId);
+
+    if (!item) return;
+
+    const existing = cart.find(i => i.id === itemId);
+
+    if (existing) {
+        existing.quantity++;
+    } else {
+        cart.push({
+            id: item.id,
+            name: item.name,
+            price: Number(item.price),
+            quantity: 1
+        });
+    }
+
+    displayCart();
+}
+
+
+// CHANGE QUANTITY
+function changeQuantity(itemId, change) {
+    const item = cart.find(i => i.id === itemId);
+
+    if (!item) return;
+
+    item.quantity += change;
+
+    if (item.quantity <= 0) {
+        cart = cart.filter(i => i.id !== itemId);
+    }
+
+    displayCart();
+}
+
+
+// DISPLAY CART
+function displayCart() {
+    const container = document.getElementById("cartItems");
+
+    let total = 0;
+
+    container.innerHTML = "";
+
+    if (cart.length === 0) {
+        container.innerText = "No items added yet.";
+    }
+
+    cart.forEach(item => {
+        const subtotal = item.price * item.quantity;
+
+        total += subtotal;
+
+        const row = document.createElement("div");
+        row.className = "cart-row";
+
+        const details = document.createElement("span");
+
+        details.innerText =
+            `${item.name} × ${item.quantity} = ₹${subtotal.toFixed(2)}`;
+
+        const controls = document.createElement("span");
+
+        const minus = document.createElement("button");
+        minus.innerText = "-";
+        minus.onclick = () => changeQuantity(item.id, -1);
+
+        const plus = document.createElement("button");
+        plus.innerText = "+";
+        plus.onclick = () => changeQuantity(item.id, 1);
+
+        controls.append(minus, plus);
+
+        row.append(details, controls);
+
+        container.appendChild(row);
+    });
+
+    document.getElementById("total").innerText =
+        total.toFixed(2);
+}
+
+
+// PLACE ORDER
+document.getElementById("orderForm").addEventListener(
+    "submit",
+    async function(event) {
+
+        event.preventDefault();
+
+        const button = document.getElementById("placeOrderButton");
+
+        if (button.disabled) return;
+
+        if (cart.length === 0) {
+            showMessage(
+                "Please add items to your cart.",
+                "error"
+            );
+            return;
+        }
+
+        const customerName =
+            document.getElementById("customerName").value.trim();
+
+        const paymentMethod =
+            document.getElementById("paymentMethod").value;
+
+        if (!customerName || !paymentMethod) {
+            showMessage(
+                "Please enter all customer details.",
+                "error"
+            );
+            return;
+        }
+
+        const total = cart.reduce(
+            (sum, item) => sum + item.price * item.quantity,
+            0
+        );
+
+        const orderData = {
+            restaurant_id: RESTAURANT_ID,
+            customer_name: customerName,
+            payment_method: paymentMethod,
+            total_amount: total.toFixed(2),
+
+            items: cart.map(item => ({
+                item_name: item.name,
+                quantity: item.quantity,
+                price: item.price.toFixed(2)
+            }))
+        };
+
+        button.disabled = true;
+        button.innerText = "Placing Order...";
+
+        try {
+            const response = await fetch(API + "orders/", {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify(orderData)
+            });
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(JSON.stringify(result));
+            }
+
+            // SAVE CONFIRMATION
+            const confirmation =
+                "✓ Order Placed Successfully! Your Order ID: " +
+                result.id +
+                ". Thank you for ordering with us!";
+
+            sessionStorage.setItem(MESSAGE_KEY, confirmation);
+
+            showMessage(confirmation, "success");
+
+            // CLEAR CART
+            cart = [];
+            displayCart();
+
+            // RESET FORM
+            document.getElementById("orderForm").reset();
+
+        } catch (error) {
+
+            showMessage(
+                "Order failed: " + error.message,
+                "error"
+            );
+
+            console.error("Order error:", error);
+
+        } finally {
+
+            button.disabled = false;
+            button.innerText = "Place Order";
+        }
+    }
+);
+
+
+// INITIALIZE PAGE
+displayCart();
+restoreMessage();
+loadMenu();
+
+</script>
+
+</body>
+</html>

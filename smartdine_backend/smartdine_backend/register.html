@@ -1,0 +1,128 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartDine - Owner Registration</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            background: #f2f4f7;
+            font-family: Arial, sans-serif;
+        }
+        .container {
+            width: 90%;
+            max-width: 400px;
+            padding: 30px;
+            background: white;
+            border-radius: 14px;
+            box-shadow: 0 5px 25px #00000015;
+        }
+        h2 { text-align: center; color: #222; }
+        input {
+            width: 100%;
+            padding: 13px;
+            margin: 9px 0;
+            border: 1px solid #ccc;
+            border-radius: 7px;
+        }
+        button {
+            width: 100%;
+            padding: 13px;
+            margin-top: 12px;
+            border: 0;
+            border-radius: 7px;
+            background: #1769e0;
+            color: white;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        #message { text-align: center; margin-top: 15px; }
+        a { display: block; text-align: center; margin-top: 18px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>SmartDine Owner Registration</h2>
+
+        <form id="registerForm">
+            <input id="username" placeholder="Username" required>
+            <input id="email" type="email" placeholder="Email" required>
+            <input id="password" type="password" placeholder="Password" required>
+            <input id="confirmPassword" type="password"
+                   placeholder="Confirm Password" required>
+            <button type="submit">Create Account</button>
+        </form>
+
+        <p id="message"></p>
+        <a href="dashboard.html">Already registered? Login</a>
+    </div>
+
+    <script>
+        const API = "http://127.0.0.1:8000/api/";
+
+        function getCookie(name) {
+            const cookies = document.cookie.split(";");
+            for (let cookie of cookies) {
+                cookie = cookie.trim();
+                if (cookie.startsWith(name + "=")) {
+                    return decodeURIComponent(cookie.substring(name.length + 1));
+                }
+            }
+            return null;
+        }
+
+        document.getElementById("registerForm").addEventListener("submit",
+            async function(event) {
+                event.preventDefault();
+
+                const message = document.getElementById("message");
+                message.textContent = "Creating account...";
+
+                try {
+                    await fetch(API + "csrf/", {
+                        credentials: "include"
+                    });
+
+                    const response = await fetch(API + "register/", {
+                        method: "POST",
+                        credentials: "include",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "X-CSRFToken": getCookie("csrftoken")
+                        },
+                        body: JSON.stringify({
+                            username: document.getElementById("username").value.trim(),
+                            email: document.getElementById("email").value.trim(),
+                            password: document.getElementById("password").value,
+                            confirm_password: document.getElementById("confirmPassword").value
+                        })
+                    });
+
+                    const data = await response.json();
+
+                    if (!response.ok) {
+                        message.textContent = Array.isArray(data.error)
+                            ? data.error.join(", ")
+                            : (data.error || "Registration failed");
+                        return;
+                    }
+
+                    message.textContent = "Account created! Redirecting to login...";
+                    setTimeout(() => {
+                        window.location.href = "dashboard.html";
+                    }, 1500);
+
+                } catch (error) {
+                    message.textContent =
+                        "Cannot connect to Django server. Please start the server.";
+                }
+            });
+    </script>
+</body>
+</html>

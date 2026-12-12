@@ -1,0 +1,273 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartDine - Restaurant Profile</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f4f4;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 550px;
+            margin: 30px auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            text-align: center;
+            color: #ff6600;
+        }
+
+        p {
+            text-align: center;
+            color: #666;
+        }
+
+        label {
+            display: block;
+            margin-top: 15px;
+            font-weight: bold;
+        }
+
+        input, textarea {
+            width: 100%;
+            padding: 12px;
+            margin-top: 7px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-size: 15px;
+        }
+
+        textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+
+        button {
+            width: 100%;
+            padding: 13px;
+            margin-top: 22px;
+            background: #ff6600;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #e65c00;
+        }
+
+        #message {
+            text-align: center;
+            margin-top: 15px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>SmartDine</h1>
+    <p>Restaurant Profile</p>
+
+    <form id="profileForm">
+
+        <label>Restaurant Name</label>
+        <input type="text" id="restaurantName" required>
+
+        <label>Owner Name</label>
+        <input type="text" id="ownerName" required>
+
+        <label>Phone Number</label>
+        <input type="tel" id="phoneNumber" required>
+
+        <label>Restaurant Address</label>
+        <textarea id="address" required></textarea>
+
+        <label>Restaurant Description</label>
+        <textarea id="description"></textarea>
+
+        <label>Restaurant Logo</label>
+        <input type="file" id="logo" accept="image/*">
+
+        <button type="submit" id="saveButton">Save Profile</button>
+
+    </form>
+
+    <div id="message"></div>
+
+</div>
+
+<script>
+    const API_URL = "http://127.0.0.1:8000/api/restaurant/profile/";
+
+    let profileExists = false;
+
+    function getCookie(name) {
+        const cookies = document.cookie.split(";");
+
+        for (let cookie of cookies) {
+            cookie = cookie.trim();
+
+            if (cookie.startsWith(name + "=")) {
+                return decodeURIComponent(cookie.substring(name.length + 1));
+            }
+        }
+
+        return null;
+    }
+
+    async function prepareCSRF() {
+        await fetch("http://127.0.0.1:8000/api/csrf/", {
+            method: "GET",
+            credentials: "include"
+        });
+    }
+
+    async function loadProfile() {
+        const message = document.getElementById("message");
+
+        try {
+            await prepareCSRF();
+
+            const response = await fetch(API_URL, {
+                method: "GET",
+                credentials: "include"
+            });
+
+            if (response.status === 404) {
+                profileExists = false;
+                message.textContent = "Please enter your restaurant details.";
+                return;
+            }
+
+            if (response.status === 401) {
+                message.textContent = "Please login as restaurant owner first.";
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error("Unable to load profile.");
+            }
+
+            const data = await response.json();
+
+            document.getElementById("restaurantName").value = data.restaurant_name || "";
+            document.getElementById("ownerName").value = data.owner_name || "";
+            document.getElementById("phoneNumber").value = data.phone_number || "";
+            document.getElementById("address").value = data.address || "";
+            document.getElementById("description").value = data.description || "";
+
+            profileExists = true;
+
+            document.getElementById("saveButton").textContent = "Update Profile";
+            message.textContent = "Restaurant profile loaded successfully.";
+
+        } catch (error) {
+            message.textContent = error.message;
+        }
+    }
+
+    document.getElementById("profileForm").addEventListener("submit", async function(event) {
+        event.preventDefault();
+
+        const message = document.getElementById("message");
+        const button = document.getElementById("saveButton");
+
+        button.disabled = true;
+        button.textContent = "Saving...";
+
+        try {
+            await prepareCSRF();
+
+            const formData = new FormData();
+
+            formData.append(
+                "restaurant_name",
+                document.getElementById("restaurantName").value
+            );
+
+            formData.append(
+                "owner_name",
+                document.getElementById("ownerName").value
+            );
+
+            formData.append(
+                "phone_number",
+                document.getElementById("phoneNumber").value
+            );
+
+            formData.append(
+                "address",
+                document.getElementById("address").value
+            );
+
+            formData.append(
+                "description",
+                document.getElementById("description").value
+            );
+
+            const logo = document.getElementById("logo").files[0];
+
+            if (logo) {
+                formData.append("logo", logo);
+            }
+
+            const response = await fetch(API_URL, {
+                method: profileExists ? "PATCH" : "POST",
+                credentials: "include",
+                headers: {
+                    "X-CSRFToken": getCookie("csrftoken")
+                },
+                body: formData
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    data.error || JSON.stringify(data)
+                );
+            }
+
+            profileExists = true;
+            button.textContent = "Update Profile";
+            message.textContent = "Restaurant profile saved successfully!";
+
+        } catch (error) {
+            message.textContent = "Error: " + error.message;
+        } finally {
+            button.disabled = false;
+
+            if (!profileExists) {
+                button.textContent = "Save Profile";
+            } else {
+                button.textContent = "Update Profile";
+            }
+        }
+    });
+
+    loadProfile();
+</script>
+
+</body>
+</html>
+

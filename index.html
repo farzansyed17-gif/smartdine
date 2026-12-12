@@ -1,0 +1,443 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartDine - Digital Menu</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: #f4f6f8;
+            color: #222;
+        }
+
+        header {
+            text-align: center;
+            background: #1f8a4c;
+            color: white;
+            padding: 22px;
+            border-radius: 12px;
+            margin-bottom: 25px;
+        }
+
+        h1 {
+            margin: 0;
+        }
+
+        h2 {
+            color: #1f8a4c;
+            margin-top: 25px;
+        }
+
+        .menu {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 18px;
+        }
+
+        .item, .cart, .checkout {
+            background: white;
+            padding: 18px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        button {
+            background: #1f8a4c;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 4px;
+        }
+
+        button:hover {
+            background: #146b39;
+        }
+
+        button:disabled {
+            background: #999;
+            cursor: not-allowed;
+        }
+
+        .remove-btn {
+            background: #d93636;
+        }
+
+        .cart-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            border-bottom: 1px solid #ddd;
+            padding: 12px 0;
+            flex-wrap: wrap;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0 15px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-size: 15px;
+        }
+
+        .place-order {
+            width: 100%;
+            padding: 14px;
+            font-size: 16px;
+        }
+
+        #orderMessage {
+            margin-top: 18px;
+            padding: 15px;
+            border-radius: 8px;
+            line-height: 1.7;
+            overflow-wrap: anywhere;
+            font-weight: bold;
+        }
+
+        #orderMessage[hidden] {
+            display: none;
+        }
+
+        .success {
+            display: block;
+            background: #d8f5df;
+            color: #146b39;
+            border: 1px solid #8bd39c;
+        }
+
+        .error {
+            display: block;
+            background: #ffe0e0;
+            color: #a32121;
+            border: 1px solid #e9aaaa;
+        }
+
+        footer {
+            text-align: center;
+            margin-top: 30px;
+            color: #777;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <h1>SmartDine</h1>
+        <p>Scan. Order. Enjoy.</p>
+    </header>
+
+    <h2>Our Menu</h2>
+
+    <div class="menu">
+
+        <div class="item">
+            <h3>Veg Burger</h3>
+            <p>Price: ₹80</p>
+            <button onclick="addToCart('Veg Burger', 80)">
+                Add to Cart
+            </button>
+        </div>
+
+        <div class="item">
+            <h3>Pizza</h3>
+            <p>Price: ₹150</p>
+            <button onclick="addToCart('Pizza', 150)">
+                Add to Cart
+            </button>
+        </div>
+
+        <div class="item">
+            <h3>Cold Coffee</h3>
+            <p>Price: ₹60</p>
+            <button onclick="addToCart('Cold Coffee', 60)">
+                Add to Cart
+            </button>
+        </div>
+
+    </div>
+
+    <h2>Your Cart</h2>
+
+    <div class="cart">
+
+        <div id="cartItems">
+            Your cart is empty.
+        </div>
+
+        <h3>Total: ₹<span id="totalAmount">0</span></h3>
+
+    </div>
+
+    <h2>Checkout</h2>
+
+    <div class="checkout">
+
+        <label for="customerName">Customer Name</label>
+
+        <input
+            type="text"
+            id="customerName"
+            placeholder="Enter your name"
+        >
+
+        <label for="paymentMethod">Payment Method</label>
+
+        <select id="paymentMethod">
+            <option value="Cash">Cash at Counter</option>
+            <option value="UPI">UPI</option>
+            <option value="Card">Debit/Credit Card</option>
+        </select>
+
+        <button
+            class="place-order"
+            id="placeOrderButton"
+            onclick="placeOrder()"
+        >
+            Place Order
+        </button>
+
+        <div id="orderMessage" role="status" aria-live="polite" hidden></div>
+
+    </div>
+
+    <footer>
+        <p>Powered by SmartDine</p>
+    </footer>
+
+    <script>
+
+        let cart = [];
+
+        // ADD ITEM TO CART
+        function addToCart(name, price) {
+
+            const existingItem = cart.find(
+                item => item.name === name
+            );
+
+            if (existingItem) {
+                existingItem.quantity++;
+            } else {
+                cart.push({
+                    name: name,
+                    price: price,
+                    quantity: 1
+                });
+            }
+
+            displayCart();
+        }
+
+        // DISPLAY CART
+        function displayCart() {
+
+            const cartItems = document.getElementById("cartItems");
+            const totalElement = document.getElementById("totalAmount");
+
+            cartItems.innerHTML = "";
+
+            if (cart.length === 0) {
+                cartItems.innerText = "Your cart is empty.";
+                totalElement.innerText = "0";
+                return;
+            }
+
+            let total = 0;
+
+            cart.forEach((item, index) => {
+
+                const itemTotal = item.price * item.quantity;
+                total += itemTotal;
+
+                const div = document.createElement("div");
+                div.className = "cart-item";
+
+                const details = document.createElement("div");
+                details.innerHTML =
+                    "<strong>" + item.name + "</strong><br>" +
+                    "₹" + item.price + " × " + item.quantity +
+                    " = ₹" + itemTotal;
+
+                const controls = document.createElement("div");
+
+                const minusButton = document.createElement("button");
+                minusButton.innerText = "−";
+                minusButton.onclick = () => changeQuantity(index, -1);
+
+                const quantity = document.createElement("span");
+                quantity.innerText = " " + item.quantity + " ";
+
+                const plusButton = document.createElement("button");
+                plusButton.innerText = "+";
+                plusButton.onclick = () => changeQuantity(index, 1);
+
+                const removeButton = document.createElement("button");
+                removeButton.innerText = "Remove";
+                removeButton.className = "remove-btn";
+                removeButton.onclick = () => removeItem(index);
+
+                controls.append(
+                    minusButton,
+                    quantity,
+                    plusButton,
+                    removeButton
+                );
+
+                div.append(details, controls);
+                cartItems.appendChild(div);
+            });
+
+            totalElement.innerText = total.toFixed(2);
+        }
+
+        // CHANGE QUANTITY
+        function changeQuantity(index, change) {
+
+            cart[index].quantity += change;
+
+            if (cart[index].quantity <= 0) {
+                cart.splice(index, 1);
+            }
+
+            displayCart();
+        }
+
+        // REMOVE ITEM
+        function removeItem(index) {
+
+            cart.splice(index, 1);
+            displayCart();
+        }
+
+        // SHOW MESSAGE
+        function showMessage(text, type) {
+
+            const message = document.getElementById("orderMessage");
+
+            message.className = type;
+            message.textContent = text;
+            message.hidden = false;
+        }
+
+        // PLACE ORDER
+        async function placeOrder() {
+
+            const name = document.getElementById("customerName").value.trim();
+
+            const payment = document.getElementById("paymentMethod").value;
+
+            const button = document.getElementById("placeOrderButton");
+
+            const message = document.getElementById("orderMessage");
+
+            if (cart.length === 0) {
+                alert("Please add items to your cart.");
+                return;
+            }
+
+            if (name === "") {
+                alert("Please enter your name.");
+                return;
+            }
+
+            // Clear previous message when starting a new order
+            message.hidden = true;
+            message.textContent = "";
+
+            button.disabled = true;
+            button.innerText = "Placing Order...";
+
+            try {
+
+                const totalAmount = cart.reduce(
+                    (sum, item) => sum + item.price * item.quantity,
+                    0
+                );
+
+                const orderItems = cart.map(item => ({
+                    item_name: item.name,
+                    quantity: item.quantity,
+                    price: item.price
+                }));
+
+                const orderData = {
+                    customer_name: name,
+                    payment_method: payment,
+                    total_amount: totalAmount,
+                    items: orderItems
+                };
+
+                const response = await fetch(
+                    "http://127.0.0.1:8000/api/orders/",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify(orderData)
+                    }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(JSON.stringify(result));
+                }
+
+                console.log("Order saved. ID:", result.id);
+
+                // Show confirmation and keep it visible
+                showMessage(
+                    "Order placed successfully! " +
+                    "Thank you, " + name + ". " +
+                    "Your Order ID is: " + result.id +
+                    ". Payment method: " + payment +
+                    ". Total: ₹" + totalAmount.toFixed(2),
+                    "success"
+                );
+
+                // Clear cart only after successful save
+                cart = [];
+                displayCart();
+
+                document.getElementById("customerName").value = "";
+
+            } catch (error) {
+
+                console.error("Order Error:", error);
+
+                showMessage(
+                    "Order could not be placed. Please try again. " +
+                    error.message,
+                    "error"
+                );
+
+            } finally {
+
+                button.disabled = false;
+                button.innerText = "Place Order";
+            
+            }
+        }
+
+        // INITIAL DISPLAY
+        displayCart();
+
+    </script>
+
+</body>
+</html>
