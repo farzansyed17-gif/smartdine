@@ -154,6 +154,7 @@ EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 CORS_ALLOWED_ORIGINS = [
     'http://127.0.0.1:5500',
     'http://localhost:5500',
+    'https://smartdine-frontend-0vql.onrender.com',
 ]
 
 CORS_ALLOW_CREDENTIALS = True
@@ -164,11 +165,5 @@ CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = [
     'http://127.0.0.1:5500',
     'http://localhost:5500',
+    'https://smartdine-frontend-0vql.onrender.com',
 ]
-
-
-# Media Files
-
-MEDIA_URL = '/media/'
-
-MEDIA_ROOT = BASE_DIR / 'media'
