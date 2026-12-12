@@ -117,7 +117,7 @@
 </div>
 
 <script>
-    const API_URL = "http://127.0.0.1:8000/api/restaurant/profile/";
+   const API = "https://smartdine-backend-qxzb.onrender.com/api/";
 
     let profileExists = false;
 
@@ -136,7 +136,7 @@
     }
 
     async function prepareCSRF() {
-        await fetch("http://127.0.0.1:8000/api/csrf/", {
+        await fetch("https://smartdine-backend-qxzb.onrender.com/api/csrf/", {
             method: "GET",
             credentials: "include"
         });
