@@ -130,7 +130,6 @@ button:disabled {
 
 <script>
 const API = "https://smartdine-backend-qxzb.onrender.com/api/";
-const TOKEN_KEY = "smartdine_token";
 
 let restaurantId = null;
 let qrCodeGenerated = false;
@@ -139,42 +138,37 @@ const generateButton = document.getElementById("generateButton");
 const downloadButton = document.getElementById("downloadButton");
 const message = document.getElementById("message");
 
-function getToken() {
-    return localStorage.getItem(TOKEN_KEY) || "";
-}
-
 function showMessage(text, success = false) {
     message.textContent = text;
     message.style.color = success ? "green" : "#b42318";
 }
 
-async function loadRestaurantProfile() {
-    const token = getToken();
+async function readResponse(response) {
+    const text = await response.text();
 
-    if (!token) {
-        document.getElementById("restaurantName").textContent =
-            "Please login from Dashboard first.";
-        showMessage("Owner login required.");
-        return;
+    try {
+        return text ? JSON.parse(text) : {};
+    } catch {
+        return { error: text || "Invalid server response." };
     }
+}
 
+async function loadRestaurantProfile() {
     try {
         const response = await fetch(API + "restaurant/profile/", {
             method: "GET",
-            headers: {
-                "Authorization": "Token " + token
-            }
+            credentials: "include"
         });
 
-        const data = await response.json();
+        const data = await readResponse(response);
 
         if (response.status === 401 || response.status === 403) {
-            throw new Error("Login expired. Please login again.");
+            throw new Error("Please login as restaurant owner from Dashboard first.");
         }
 
         if (!response.ok) {
             throw new Error(
-                data.error || "Unable to load restaurant profile."
+                data.error || data.detail || "Unable to load restaurant profile."
             );
         }
 
@@ -185,14 +179,19 @@ async function loadRestaurantProfile() {
         }
 
         document.getElementById("restaurantName").textContent =
-            data.restaurant_name;
+            data.restaurant_name || "Your Restaurant";
 
         generateButton.disabled = false;
 
+        showMessage("Restaurant profile loaded successfully!", true);
+
     } catch (error) {
-        showMessage(error.message);
+        console.error("QR profile error:", error);
+
         document.getElementById("restaurantName").textContent =
             "Restaurant profile unavailable.";
+
+        showMessage(error.message);
     }
 }
 
@@ -207,7 +206,11 @@ generateButton.addEventListener("click", function() {
         return;
     }
 
-    const menuUrl = new URL("menu.html", window.location.href);
+    const menuUrl = new URL(
+        "menu.html",
+        "https://smartdine-frontend-0vql.onrender.com/"
+    );
+
     menuUrl.searchParams.set("restaurant", restaurantId);
 
     const qrContainer = document.getElementById("qrcode");
@@ -228,6 +231,7 @@ generateButton.addEventListener("click", function() {
     document.getElementById("qrContainer").style.display = "block";
 
     qrCodeGenerated = true;
+
     showMessage("QR code generated successfully!", true);
 });
 
@@ -239,22 +243,16 @@ downloadButton.addEventListener("click", function() {
 
     const qrContainer = document.getElementById("qrcode");
     const canvas = qrContainer.querySelector("canvas");
-    const image = qrContainer.querySelector("img");
 
-    let imageUrl = "";
-
-    if (canvas) {
-        imageUrl = canvas.toDataURL("image/png");
-    } else if (image) {
-        imageUrl = image.src;
-    } else {
-        showMessage("QR code image is not ready. Please try again.");
+    if (!canvas) {
+        showMessage("QR code is not ready. Please try again.");
         return;
     }
 
     const link = document.createElement("a");
-    link.href = imageUrl;
-    link.download = "SmartDine-Restaurant-QR.png";
+
+    link.href = canvas.toDataURL("image/png");
+    link.download = "SmartDine-Restaurant-" + restaurantId + "-QR.png";
 
     document.body.appendChild(link);
     link.click();
