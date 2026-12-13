@@ -7,7 +7,9 @@
     <title>SmartDine - Owner Dashboard</title>
 
     <style>
-        * { box-sizing: border-box; }
+        * {
+            box-sizing: border-box;
+        }
 
         body {
             font-family: Arial, sans-serif;
@@ -24,7 +26,9 @@
             border-radius: 12px;
         }
 
-        .login-box, .orders-box, .card {
+        .login-box,
+        .orders-box,
+        .card {
             background: white;
             padding: 20px;
             border-radius: 10px;
@@ -55,7 +59,9 @@
             border: none;
         }
 
-        button:hover { background: #146b39; }
+        button:hover {
+            background: #146b39;
+        }
 
         button:disabled {
             opacity: 0.6;
@@ -67,6 +73,31 @@
             background: #b3261e;
         }
 
+        .dashboard-nav {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin: 20px 0;
+            padding: 15px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px #0001;
+        }
+
+        .dashboard-nav a {
+            display: inline-block;
+            padding: 11px 16px;
+            background: #1f8a4c;
+            color: white;
+            text-decoration: none;
+            border-radius: 6px;
+            font-weight: bold;
+        }
+
+        .dashboard-nav a:hover {
+            background: #146b39;
+        }
+
         .summary {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -74,10 +105,20 @@
             margin: 22px 0;
         }
 
-        .card h3 { color: #666; font-size: 15px; }
-        .card p { font-size: 28px; font-weight: bold; margin-bottom: 0; }
+        .card h3 {
+            color: #666;
+            font-size: 15px;
+        }
 
-        .orders-box { overflow-x: auto; }
+        .card p {
+            font-size: 28px;
+            font-weight: bold;
+            margin-bottom: 0;
+        }
+
+        .orders-box {
+            overflow-x: auto;
+        }
 
         table {
             width: 100%;
@@ -91,16 +132,50 @@
             text-align: left;
         }
 
-        th { background: #eaf5ed; }
+        th {
+            background: #eaf5ed;
+        }
 
-        #error { color: #c62828; }
-        #notice { color: #146b39; font-weight: bold; }
+        #error {
+            color: #c62828;
+        }
 
-        .refresh-info { color: #666; font-size: 13px; }
+        #notice {
+            color: #146b39;
+            font-weight: bold;
+        }
 
-        #dashboardContent { display: none; }
+        .refresh-info {
+            color: #666;
+            font-size: 13px;
+        }
 
-        .hidden { display: none !important; }
+        #dashboardContent {
+            display: none;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        @media(max-width: 600px) {
+            body {
+                padding: 10px;
+            }
+
+            header {
+                padding: 16px;
+            }
+
+            .dashboard-nav {
+                gap: 8px;
+            }
+
+            .dashboard-nav a {
+                padding: 10px;
+                font-size: 13px;
+            }
+        }
     </style>
 </head>
 
@@ -145,6 +220,15 @@
     <!-- DASHBOARD -->
     <div id="dashboardContent">
 
+        <!-- DASHBOARD NAVIGATION -->
+        <nav class="dashboard-nav">
+            <a href="dashboard.html">Dashboard</a>
+            <a href="restaurant-profile.html">Restaurant Profile</a>
+            <a href="menu-management.html">Menu Management</a>
+            <a href="qr-code.html">QR Code Generator</a>
+        </nav>
+
+        <!-- ORDER SUMMARY -->
         <div class="summary">
 
             <div class="card">
@@ -169,6 +253,7 @@
 
         </div>
 
+        <!-- CUSTOMER ORDERS -->
         <div class="orders-box">
 
             <h2>Customer Orders</h2>
@@ -226,11 +311,10 @@ let knownOrderIds = null;
 let isLoading = false;
 let refreshTimer = null;
 
-// CSRF TOKEN STORAGE
 let csrfToken = "";
 
 
-// GET CSRF TOKEN FROM DJANGO
+// GET CSRF TOKEN
 async function getCSRFToken() {
 
     const response = await fetch(API + "csrf/", {
@@ -274,13 +358,9 @@ async function checkOwner() {
         const result = await response.json();
 
         if (response.ok && result.authenticated === true) {
-
             showDashboard();
-
         } else {
-
             showLogin();
-
         }
 
     } catch (error) {
@@ -289,7 +369,6 @@ async function checkOwner() {
             "Cannot connect to Django server.";
 
         showLogin();
-
     }
 }
 
