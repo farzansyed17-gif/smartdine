@@ -1,0 +1,237 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartDine - Track Order</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f5f5f5;
+    color: #222;
+}
+
+header {
+    background: #ff6b00;
+    color: white;
+    text-align: center;
+    padding: 25px 15px;
+}
+
+.container {
+    max-width: 550px;
+    margin: 35px auto;
+    padding: 0 15px;
+}
+
+.card {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 2px 10px #0001;
+}
+
+input {
+    display: block;
+    width: 100%;
+    padding: 13px;
+    margin: 14px 0;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 16px;
+}
+
+button {
+    width: 100%;
+    padding: 13px;
+    border: none;
+    background: #ff6b00;
+    color: white;
+    border-radius: 6px;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+#message {
+    margin-top: 15px;
+    color: #b42318;
+    font-weight: bold;
+}
+
+#trackingResult {
+    display: none;
+    margin-top: 25px;
+    padding: 20px;
+    background: #fff7ef;
+    border-radius: 10px;
+}
+
+#trackingResult.show {
+    display: block;
+}
+
+.status {
+    font-size: 22px;
+    font-weight: bold;
+    color: #ff6b00;
+    margin: 12px 0;
+}
+
+.step {
+    padding: 12px;
+    margin: 8px 0;
+    background: #eee;
+    border-radius: 6px;
+}
+
+.step.active {
+    background: #e4f6e9;
+    color: #176b35;
+    font-weight: bold;
+}
+
+.home-link {
+    display: block;
+    text-align: center;
+    margin-top: 20px;
+    color: #ff6b00;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>SmartDine</h1>
+    <p>Track Your Order</p>
+</header>
+
+<div class="container">
+    <div class="card">
+        <h2>Order Tracking</h2>
+        <p>Enter your order details to check your order status.</p>
+
+        <form id="trackingForm">
+            <input type="text" id="orderId"
+                   placeholder="Enter Order ID" required>
+
+            <input type="text" id="customerName"
+                   placeholder="Enter Customer Name" required>
+
+            <button type="submit" id="trackButton">
+                Track Order
+            </button>
+        </form>
+
+        <div id="message" role="alert"></div>
+
+        <div id="trackingResult">
+            <h3>Order Details</h3>
+            <p>Order ID: <strong id="resultId"></strong></p>
+            <p>Customer: <strong id="resultName"></strong></p>
+            <p>Current Status:</p>
+            <div class="status" id="resultStatus"></div>
+            <p>Payment Status: <strong id="paymentStatus"></strong></p>
+
+            <div>
+                <div class="step" id="step-Pending">1. Pending</div>
+                <div class="step" id="step-Preparing">2. Preparing</div>
+                <div class="step" id="step-Ready">3. Ready</div>
+                <div class="step" id="step-Completed">4. Completed</div>
+            </div>
+        </div>
+
+        <a class="home-link" href="menu.html?restaurant=1">
+            Back to Menu
+        </a>
+    </div>
+</div>
+
+<script>
+const API = "https://smartdine-backend-qxzb.onrender.com/api/";
+
+const form = document.getElementById("trackingForm");
+const button = document.getElementById("trackButton");
+const message = document.getElementById("message");
+const resultBox = document.getElementById("trackingResult");
+
+const statuses = ["Pending", "Preparing", "Ready", "Completed"];
+
+function showStatus(status) {
+    document.getElementById("resultStatus").innerText = status;
+
+    statuses.forEach(item => {
+        document.getElementById("step-" + item)
+            .classList.remove("active");
+    });
+
+    const currentIndex = statuses.indexOf(status);
+
+    if (currentIndex !== -1) {
+        statuses.forEach((item, index) => {
+            if (index <= currentIndex) {
+                document.getElementById("step-" + item)
+                    .classList.add("active");
+            }
+        });
+    }
+}
+
+form.addEventListener("submit", async function(event) {
+    event.preventDefault();
+
+    const orderId = document.getElementById("orderId").value.trim();
+    const customerName = document.getElementById("customerName").value.trim();
+
+    message.innerText = "";
+    resultBox.classList.remove("show");
+
+    button.disabled = true;
+    button.innerText = "Checking...";
+
+    try {
+        const params = new URLSearchParams({
+            order_id: orderId,
+            customer_name: customerName
+        });
+
+        const response = await fetch(
+            API + "track-order/?" + params.toString()
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Unable to find order.");
+        }
+
+        document.getElementById("resultId").innerText = data.order_id;
+        document.getElementById("resultName").innerText = data.customer_name;
+        document.getElementById("paymentStatus").innerText = data.payment_status;
+
+        showStatus(data.status);
+        resultBox.classList.add("show");
+
+    } catch (error) {
+        message.innerText = error.message;
+        console.error(error);
+
+    } finally {
+        button.disabled = false;
+        button.innerText = "Track Order";
+    }
+});
+</script>
+
+</body>
+</html>

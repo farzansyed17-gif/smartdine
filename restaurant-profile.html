@@ -73,10 +73,32 @@
             background: #e65c00;
         }
 
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
         #message {
             text-align: center;
             margin-top: 15px;
             font-weight: bold;
+            overflow-wrap: anywhere;
+        }
+
+        .error {
+            color: #c62828;
+        }
+
+        .success {
+            color: #16833b;
+        }
+
+        #logoPreview {
+            display: none;
+            max-width: 150px;
+            max-height: 150px;
+            margin-top: 12px;
+            object-fit: contain;
         }
     </style>
 </head>
@@ -90,184 +112,298 @@
 
     <form id="profileForm">
 
-        <label>Restaurant Name</label>
-        <input type="text" id="restaurantName" required>
+        <label for="restaurantName">Restaurant Name</label>
+        <input type="text" id="restaurantName" maxlength="150" required>
 
-        <label>Owner Name</label>
-        <input type="text" id="ownerName" required>
+        <label for="ownerName">Owner Name</label>
+        <input type="text" id="ownerName" maxlength="150" required>
 
-        <label>Phone Number</label>
-        <input type="tel" id="phoneNumber" required>
+        <label for="phoneNumber">Phone Number</label>
+        <input type="tel" id="phoneNumber" maxlength="20" required>
 
-        <label>Restaurant Address</label>
+        <label for="address">Restaurant Address</label>
         <textarea id="address" required></textarea>
 
-        <label>Restaurant Description</label>
+        <label for="description">Restaurant Description</label>
         <textarea id="description"></textarea>
 
-        <label>Restaurant Logo</label>
+        <label for="logo">Restaurant Logo</label>
         <input type="file" id="logo" accept="image/*">
 
-        <button type="submit" id="saveButton">Save Profile</button>
+        <img id="logoPreview" alt="Restaurant logo preview">
+
+        <button type="submit" id="saveButton">
+            Save Profile
+        </button>
 
     </form>
 
-    <div id="message"></div>
+    <div id="message" role="status" aria-live="polite"></div>
 
 </div>
 
 <script>
-   const API = "https://smartdine-backend-qxzb.onrender.com/api/";
+    // API CONFIGURATION
+    const API = "https://smartdine-backend-qxzb.onrender.com/api/";
+    const API_URL = API;
+    const PROFILE_URL = API + "restaurant/profile/";
+    const TOKEN_KEY = "smartdine_token";
 
     let profileExists = false;
 
-    function getCookie(name) {
-        const cookies = document.cookie.split(";");
+    // GET LOGIN TOKEN
+    function getToken() {
+        try {
+            return localStorage.getItem(TOKEN_KEY) || "";
+        } catch (error) {
+            return "";
+        }
+    }
 
-        for (let cookie of cookies) {
-            cookie = cookie.trim();
+    // AUTHENTICATION HEADERS
+    function authHeaders(extra = {}) {
+        const headers = { ...extra };
+        const token = getToken();
 
-            if (cookie.startsWith(name + "=")) {
-                return decodeURIComponent(cookie.substring(name.length + 1));
-            }
+        if (token) {
+            headers["Authorization"] = "Token " + token;
         }
 
-        return null;
+        return headers;
     }
 
-    async function prepareCSRF() {
-        await fetch("https://smartdine-backend-qxzb.onrender.com/api/csrf/", {
-            method: "GET",
-            credentials: "include"
-        });
-    }
-
-    async function loadProfile() {
+    // SHOW MESSAGE
+    function showMessage(text, type = "") {
         const message = document.getElementById("message");
 
-        try {
-            await prepareCSRF();
+        message.textContent = text;
+        message.className = type;
+    }
 
-            const response = await fetch(API_URL, {
+    // READ API RESPONSE SAFELY
+    async function readResponse(response) {
+        const text = await response.text();
+
+        try {
+            return text ? JSON.parse(text) : {};
+        } catch (error) {
+            return { error: text || "Invalid server response." };
+        }
+    }
+
+    // LOAD EXISTING PROFILE
+    async function loadProfile() {
+        const token = getToken();
+
+        if (!token) {
+            showMessage(
+                "Please login as restaurant owner first.",
+                "error"
+            );
+            return;
+        }
+
+        showMessage("Loading restaurant profile...");
+
+        try {
+            const response = await fetch(PROFILE_URL, {
                 method: "GET",
-                credentials: "include"
+                headers: authHeaders()
             });
+
+            const data = await readResponse(response);
+
+            if (response.status === 401 || response.status === 403) {
+                showMessage(
+                    "Login session is invalid. Please login again.",
+                    "error"
+                );
+                return;
+            }
 
             if (response.status === 404) {
                 profileExists = false;
-                message.textContent = "Please enter your restaurant details.";
+
+                document.getElementById("saveButton").textContent =
+                    "Save Profile";
+
+                showMessage(
+                    "No restaurant profile found. Enter your details.",
+                    "success"
+                );
                 return;
             }
-
-            if (response.status === 401) {
-                message.textContent = "Please login as restaurant owner first.";
-                return;
-            }
-
-            if (!response.ok) {
-                throw new Error("Unable to load profile.");
-            }
-
-            const data = await response.json();
-
-            document.getElementById("restaurantName").value = data.restaurant_name || "";
-            document.getElementById("ownerName").value = data.owner_name || "";
-            document.getElementById("phoneNumber").value = data.phone_number || "";
-            document.getElementById("address").value = data.address || "";
-            document.getElementById("description").value = data.description || "";
-
-            profileExists = true;
-
-            document.getElementById("saveButton").textContent = "Update Profile";
-            message.textContent = "Restaurant profile loaded successfully.";
-
-        } catch (error) {
-            message.textContent = error.message;
-        }
-    }
-
-    document.getElementById("profileForm").addEventListener("submit", async function(event) {
-        event.preventDefault();
-
-        const message = document.getElementById("message");
-        const button = document.getElementById("saveButton");
-
-        button.disabled = true;
-        button.textContent = "Saving...";
-
-        try {
-            await prepareCSRF();
-
-            const formData = new FormData();
-
-            formData.append(
-                "restaurant_name",
-                document.getElementById("restaurantName").value
-            );
-
-            formData.append(
-                "owner_name",
-                document.getElementById("ownerName").value
-            );
-
-            formData.append(
-                "phone_number",
-                document.getElementById("phoneNumber").value
-            );
-
-            formData.append(
-                "address",
-                document.getElementById("address").value
-            );
-
-            formData.append(
-                "description",
-                document.getElementById("description").value
-            );
-
-            const logo = document.getElementById("logo").files[0];
-
-            if (logo) {
-                formData.append("logo", logo);
-            }
-
-            const response = await fetch(API_URL, {
-                method: profileExists ? "PATCH" : "POST",
-                credentials: "include",
-                headers: {
-                    "X-CSRFToken": getCookie("csrftoken")
-                },
-                body: formData
-            });
-
-            const data = await response.json();
 
             if (!response.ok) {
                 throw new Error(
-                    data.error || JSON.stringify(data)
+                    data.error || "Unable to load restaurant profile."
                 );
             }
 
+            document.getElementById("restaurantName").value =
+                data.restaurant_name || "";
+
+            document.getElementById("ownerName").value =
+                data.owner_name || "";
+
+            document.getElementById("phoneNumber").value =
+                data.phone_number || "";
+
+            document.getElementById("address").value =
+                data.address || "";
+
+            document.getElementById("description").value =
+                data.description || "";
+
+            if (data.logo) {
+                const preview = document.getElementById("logoPreview");
+                preview.src = data.logo;
+                preview.style.display = "block";
+            }
+
             profileExists = true;
-            button.textContent = "Update Profile";
-            message.textContent = "Restaurant profile saved successfully!";
+
+            document.getElementById("saveButton").textContent =
+                "Update Profile";
+
+            showMessage(
+                "Restaurant profile loaded successfully.",
+                "success"
+            );
 
         } catch (error) {
-            message.textContent = "Error: " + error.message;
-        } finally {
-            button.disabled = false;
+            console.error("Profile loading error:", error);
 
-            if (!profileExists) {
-                button.textContent = "Save Profile";
-            } else {
-                button.textContent = "Update Profile";
-            }
+            showMessage(error.message, "error");
         }
+    }
+
+    // LOGO PREVIEW
+    document.getElementById("logo").addEventListener("change", function() {
+        const file = this.files[0];
+        const preview = document.getElementById("logoPreview");
+
+        if (!file) {
+            preview.style.display = "none";
+            return;
+        }
+
+        if (!file.type.startsWith("image/")) {
+            showMessage("Please select a valid image file.", "error");
+            this.value = "";
+            preview.style.display = "none";
+            return;
+        }
+
+        preview.src = URL.createObjectURL(file);
+        preview.style.display = "block";
     });
 
+    // SAVE OR UPDATE PROFILE
+    document.getElementById("profileForm").addEventListener(
+        "submit",
+        async function(event) {
+            event.preventDefault();
+
+            const token = getToken();
+
+            if (!token) {
+                showMessage(
+                    "Please login as restaurant owner first.",
+                    "error"
+                );
+                return;
+            }
+
+            const button = document.getElementById("saveButton");
+
+            button.disabled = true;
+            button.textContent = "Saving...";
+
+            try {
+                const formData = new FormData();
+
+                formData.append(
+                    "restaurant_name",
+                    document.getElementById("restaurantName").value.trim()
+                );
+
+                formData.append(
+                    "owner_name",
+                    document.getElementById("ownerName").value.trim()
+                );
+
+                formData.append(
+                    "phone_number",
+                    document.getElementById("phoneNumber").value.trim()
+                );
+
+                formData.append(
+                    "address",
+                    document.getElementById("address").value.trim()
+                );
+
+                formData.append(
+                    "description",
+                    document.getElementById("description").value.trim()
+                );
+
+                const logo = document.getElementById("logo").files[0];
+
+                if (logo) {
+                    formData.append("logo", logo);
+                }
+
+                const response = await fetch(PROFILE_URL, {
+                    method: profileExists ? "PATCH" : "POST",
+                    headers: authHeaders(),
+                    body: formData
+                });
+
+                const data = await readResponse(response);
+
+                if (response.status === 401 || response.status === 403) {
+                    throw new Error(
+                        "Login session invalid. Please login again."
+                    );
+                }
+
+                if (!response.ok) {
+                    throw new Error(
+                        JSON.stringify(data)
+                    );
+                }
+
+                profileExists = true;
+
+                button.textContent = "Update Profile";
+
+                showMessage(
+                    "Restaurant profile saved successfully!",
+                    "success"
+                );
+
+            } catch (error) {
+                console.error("Profile save error:", error);
+
+                showMessage(
+                    "Error: " + error.message,
+                    "error"
+                );
+
+            } finally {
+                button.disabled = false;
+
+                button.textContent = profileExists
+                    ? "Update Profile"
+                    : "Save Profile";
+            }
+        }
+    );
+
+    // START
     loadProfile();
 </script>
 
 </body>
 </html>
-

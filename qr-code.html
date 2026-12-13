@@ -4,14 +4,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SmartDine - QR Generator</title>
+<title>SmartDine - QR Code Generator</title>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
 <style>
-* {
-    box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
     margin: 0;
@@ -41,19 +39,10 @@ header {
     text-align: center;
 }
 
-input {
-    width: 100%;
-    padding: 13px;
-    margin: 12px 0;
-    border: 1px solid #ccc;
-    border-radius: 6px;
-    font-size: 16px;
-}
-
 button {
     width: 100%;
     padding: 13px;
-    margin-top: 10px;
+    margin-top: 12px;
     border: none;
     border-radius: 6px;
     background: #ff6b00;
@@ -63,31 +52,30 @@ button {
 }
 
 button:disabled {
-    opacity: 0.6;
+    opacity: .6;
     cursor: not-allowed;
-}
-
-#qrContainer {
-    display: none;
-    margin-top: 25px;
 }
 
 #qrcode {
     display: flex;
     justify-content: center;
-    padding: 15px;
+    padding: 20px;
+    margin: 15px auto;
+    background: white;
 }
 
-#qrcode img,
-#qrcode canvas {
-    max-width: 100%;
-    height: auto;
-}
+#qrContainer { display: none; }
 
 #menuLink {
     overflow-wrap: anywhere;
     font-size: 13px;
     color: #555;
+}
+
+#message {
+    margin-top: 15px;
+    font-weight: bold;
+    overflow-wrap: anywhere;
 }
 
 .note {
@@ -97,8 +85,8 @@ button:disabled {
     font-size: 13px;
     line-height: 1.5;
     text-align: left;
+    margin-top: 20px;
 }
-
 </style>
 </head>
 
@@ -110,81 +98,122 @@ button:disabled {
 </header>
 
 <div class="container">
-
     <div class="card">
 
-        <h2>Generate Restaurant QR</h2>
+        <h2>Your Restaurant QR Code</h2>
+        <p id="restaurantName">Loading restaurant profile...</p>
 
-        <p>Enter your Restaurant ID to generate its menu QR code.</p>
-
-        <input
-            type="number"
-            id="restaurantId"
-            value="1"
-            min="1"
-            placeholder="Restaurant ID"
-            required
-        >
-
-        <button id="generateButton" type="button">
+        <button id="generateButton" type="button" disabled>
             Generate QR Code
         </button>
 
         <div id="qrContainer">
-
-            <h3>Your Restaurant QR Code</h3>
-
+            <h3>Scan to View Menu</h3>
             <div id="qrcode"></div>
-
             <p id="menuLink"></p>
 
             <button id="downloadButton" type="button">
                 Download QR Code
             </button>
-
         </div>
 
+        <p id="message" role="status"></p>
+
         <p class="note">
-            Note: This QR currently uses your local development URL.
-            To let customers scan it using their phones, SmartDine must
-            be hosted online or made accessible on the same Wi-Fi network.
+            Customers can scan this QR code to open your restaurant's
+            digital menu. Make sure your website is deployed online
+            before printing or sharing the QR code.
         </p>
 
     </div>
-
 </div>
 
 <script>
-let qrCode = null;
+const API = "https://smartdine-backend-qxzb.onrender.com/api/";
+const TOKEN_KEY = "smartdine_token";
+
+let restaurantId = null;
+let qrCodeGenerated = false;
 
 const generateButton = document.getElementById("generateButton");
 const downloadButton = document.getElementById("downloadButton");
+const message = document.getElementById("message");
+
+function getToken() {
+    return localStorage.getItem(TOKEN_KEY) || "";
+}
+
+function showMessage(text, success = false) {
+    message.textContent = text;
+    message.style.color = success ? "green" : "#b42318";
+}
+
+async function loadRestaurantProfile() {
+    const token = getToken();
+
+    if (!token) {
+        document.getElementById("restaurantName").textContent =
+            "Please login from Dashboard first.";
+        showMessage("Owner login required.");
+        return;
+    }
+
+    try {
+        const response = await fetch(API + "restaurant/profile/", {
+            method: "GET",
+            headers: {
+                "Authorization": "Token " + token
+            }
+        });
+
+        const data = await response.json();
+
+        if (response.status === 401 || response.status === 403) {
+            throw new Error("Login expired. Please login again.");
+        }
+
+        if (!response.ok) {
+            throw new Error(
+                data.error || "Unable to load restaurant profile."
+            );
+        }
+
+        restaurantId = Number(data.id);
+
+        if (!Number.isInteger(restaurantId) || restaurantId <= 0) {
+            throw new Error("Invalid restaurant ID.");
+        }
+
+        document.getElementById("restaurantName").textContent =
+            data.restaurant_name;
+
+        generateButton.disabled = false;
+
+    } catch (error) {
+        showMessage(error.message);
+        document.getElementById("restaurantName").textContent =
+            "Restaurant profile unavailable.";
+    }
+}
 
 generateButton.addEventListener("click", function() {
-
-    const restaurantId = document
-        .getElementById("restaurantId")
-        .value.trim();
-
-    if (!restaurantId || Number(restaurantId) < 1) {
-        alert("Please enter a valid Restaurant ID.");
+    if (!restaurantId) {
+        showMessage("Restaurant profile not loaded.");
         return;
     }
 
     if (typeof QRCode === "undefined") {
-        alert("QR library could not load. Check your internet connection.");
+        showMessage("QR library could not load. Check your internet connection.");
         return;
     }
 
     const menuUrl = new URL("menu.html", window.location.href);
-
     menuUrl.searchParams.set("restaurant", restaurantId);
 
     const qrContainer = document.getElementById("qrcode");
-
     qrContainer.innerHTML = "";
 
-    qrCode = new QRCode(qrContainer, {
+    new QRCode(qrContainer, {
         text: menuUrl.href,
         width: 250,
         height: 250,
@@ -193,17 +222,22 @@ generateButton.addEventListener("click", function() {
         correctLevel: QRCode.CorrectLevel.H
     });
 
-    document.getElementById("menuLink").innerText =
+    document.getElementById("menuLink").textContent =
         "Menu URL: " + menuUrl.href;
 
     document.getElementById("qrContainer").style.display = "block";
+
+    qrCodeGenerated = true;
+    showMessage("QR code generated successfully!", true);
 });
 
-
 downloadButton.addEventListener("click", function() {
+    if (!qrCodeGenerated) {
+        showMessage("Please generate the QR code first.");
+        return;
+    }
 
     const qrContainer = document.getElementById("qrcode");
-
     const canvas = qrContainer.querySelector("canvas");
     const image = qrContainer.querySelector("img");
 
@@ -214,12 +248,11 @@ downloadButton.addEventListener("click", function() {
     } else if (image) {
         imageUrl = image.src;
     } else {
-        alert("Please generate the QR code first.");
+        showMessage("QR code image is not ready. Please try again.");
         return;
     }
 
     const link = document.createElement("a");
-
     link.href = imageUrl;
     link.download = "SmartDine-Restaurant-QR.png";
 
@@ -227,8 +260,10 @@ downloadButton.addEventListener("click", function() {
     link.click();
     link.remove();
 
+    showMessage("QR code download started!", true);
 });
 
+loadRestaurantProfile();
 </script>
 
 </body>

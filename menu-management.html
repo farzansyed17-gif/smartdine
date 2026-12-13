@@ -50,7 +50,10 @@
             font-size: 14px;
         }
 
-        button:disabled { opacity: .6; cursor: not-allowed; }
+        button:disabled {
+            opacity: .6;
+            cursor: not-allowed;
+        }
 
         .delete-btn { background: #d93025; }
 
@@ -66,6 +69,8 @@
             height: 80px;
             object-fit: cover;
             border-radius: 6px;
+            display: block;
+            margin: 10px 0;
         }
 
         .status {
@@ -76,12 +81,14 @@
         #message {
             font-weight: bold;
             margin: 12px 0;
+            overflow-wrap: anywhere;
         }
+
+        .muted { color: #666; }
     </style>
 </head>
 
 <body>
-
 <div class="container">
 
     <h1>SmartDine - Menu Management</h1>
@@ -91,14 +98,20 @@
 
         <form id="categoryForm">
             <label>Category Name</label>
-            <input type="text" id="categoryName"
-                   placeholder="Example: Pizza, Burger, Drinks" required>
+            <input
+                type="text"
+                id="categoryName"
+                placeholder="Example: Pizza, Burger, Drinks"
+                required
+            >
 
             <label>Description</label>
-            <textarea id="categoryDescription"
-                      placeholder="Category description"></textarea>
+            <textarea
+                id="categoryDescription"
+                placeholder="Category description"
+            ></textarea>
 
-            <button type="submit">Add Category</button>
+            <button type="submit" id="categoryButton">Add Category</button>
         </form>
     </div>
 
@@ -106,10 +119,13 @@
         <h2>Add Food Item</h2>
 
         <form id="itemForm">
-
             <label>Food Name</label>
-            <input type="text" id="itemName"
-                   placeholder="Example: Veg Burger" required>
+            <input
+                type="text"
+                id="itemName"
+                placeholder="Example: Veg Burger"
+                required
+            >
 
             <label>Category</label>
             <select id="itemCategory" required>
@@ -117,17 +133,24 @@
             </select>
 
             <label>Description</label>
-            <textarea id="itemDescription"
-                      placeholder="Food description"></textarea>
+            <textarea
+                id="itemDescription"
+                placeholder="Food description"
+            ></textarea>
 
             <label>Price (₹)</label>
-            <input type="number" id="itemPrice"
-                   min="0.01" step="0.01" required>
+            <input
+                type="number"
+                id="itemPrice"
+                min="0.01"
+                step="0.01"
+                required
+            >
 
             <label>Food Image</label>
             <input type="file" id="itemImage" accept="image/*">
 
-            <button type="submit">Add Food Item</button>
+            <button type="submit" id="itemButton">Add Food Item</button>
         </form>
     </div>
 
@@ -136,36 +159,27 @@
         <div id="menuList">Loading menu...</div>
     </div>
 
-    <p id="message"></p>
+    <p id="message" role="status"></p>
 
 </div>
 
 <script>
     const BASE_URL = "https://smartdine-backend-qxzb.onrender.com/api/";
-
     const CATEGORY_URL = BASE_URL + "categories/";
     const ITEM_URL = BASE_URL + "menu-items/";
+    const TOKEN_KEY = "smartdine_token";
 
-    function getCookie(name) {
-        const cookies = document.cookie.split(";");
-
-        for (let cookie of cookies) {
-            cookie = cookie.trim();
-
-            if (cookie.startsWith(name + "=")) {
-                return decodeURIComponent(
-                    cookie.substring(name.length + 1)
-                );
-            }
-        }
-
-        return null;
+    function getToken() {
+        return localStorage.getItem(TOKEN_KEY) || "";
     }
 
-    async function prepareCSRF() {
-        await fetch(BASE_URL + "csrf/", {
-            credentials: "include"
-        });
+    function authHeaders(extraHeaders = {}) {
+        const token = getToken();
+
+        return {
+            ...extraHeaders,
+            ...(token ? { "Authorization": "Token " + token } : {})
+        };
     }
 
     function showMessage(message, success = false) {
@@ -174,19 +188,48 @@
         element.style.color = success ? "green" : "red";
     }
 
-    async function loadCategories() {
-        const response = await fetch(CATEGORY_URL, {
-            credentials: "include"
+    async function apiRequest(url, options = {}) {
+        const response = await fetch(url, {
+            ...options,
+            headers: authHeaders(options.headers || {})
         });
 
-        if (!response.ok) {
-            throw new Error("Unable to load categories. Please login.");
+        const text = await response.text();
+        let data = {};
+
+        try {
+            data = text ? JSON.parse(text) : {};
+        } catch {
+            data = { error: text || "Invalid server response" };
         }
 
-        const categories = await response.json();
+        if (response.status === 401 || response.status === 403) {
+            throw new Error("Login session invalid hai. Dashboard se dobara login karein.");
+        }
+
+        if (!response.ok) {
+            const detail = data.error || data.detail ||
+                JSON.stringify(data) || "Request failed";
+            throw new Error(detail);
+        }
+
+        return data;
+    }
+
+    function checkLogin() {
+        if (!getToken()) {
+            showMessage("Please login as restaurant owner from Dashboard first.");
+            document.getElementById("menuList").textContent =
+                "Login required to view your menu.";
+            return false;
+        }
+        return true;
+    }
+
+    async function loadCategories() {
+        const categories = await apiRequest(CATEGORY_URL);
 
         const select = document.getElementById("itemCategory");
-
         select.innerHTML = '<option value="">Select Category</option>';
 
         categories.forEach(category => {
@@ -195,23 +238,19 @@
             option.textContent = category.name;
             select.appendChild(option);
         });
+
+        if (categories.length === 0) {
+            showMessage("Food item add karne se pehle category add karein.");
+        }
     }
 
     async function loadMenuItems() {
-        const response = await fetch(ITEM_URL, {
-            credentials: "include"
-        });
-
-        if (!response.ok) {
-            throw new Error("Unable to load menu items. Please login.");
-        }
-
-        const items = await response.json();
+        const items = await apiRequest(ITEM_URL);
         const menuList = document.getElementById("menuList");
 
         menuList.innerHTML = "";
 
-        if (items.length === 0) {
+        if (!items.length) {
             menuList.textContent = "No food items added yet.";
             return;
         }
@@ -241,6 +280,7 @@
                 const image = document.createElement("img");
                 image.src = item.image;
                 image.alt = item.name;
+                image.onerror = () => image.remove();
                 div.appendChild(image);
             }
 
@@ -264,121 +304,97 @@
 
     document.getElementById("categoryForm")
         .addEventListener("submit", async function(event) {
+            event.preventDefault();
 
-        event.preventDefault();
+            if (!checkLogin()) return;
 
-        try {
-            await prepareCSRF();
+            const button = document.getElementById("categoryButton");
+            button.disabled = true;
 
-            const response = await fetch(CATEGORY_URL, {
-                method: "POST",
-                credentials: "include",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRFToken": getCookie("csrftoken")
-                },
-                body: JSON.stringify({
-                    name: document.getElementById("categoryName").value,
-                    description: document.getElementById("categoryDescription").value
-                })
-            });
+            try {
+                const data = {
+                    name: document.getElementById("categoryName").value.trim(),
+                    description: document.getElementById("categoryDescription").value.trim()
+                };
 
-            const data = await response.json();
+                await apiRequest(CATEGORY_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(data)
+                });
 
-            if (!response.ok) {
-                throw new Error(JSON.stringify(data));
+                showMessage("Category added successfully!", true);
+                this.reset();
+                await loadCategories();
+
+            } catch (error) {
+                showMessage(error.message);
+            } finally {
+                button.disabled = false;
             }
-
-            showMessage("Category added successfully!", true);
-            this.reset();
-
-            await loadCategories();
-
-        } catch (error) {
-            showMessage(error.message);
-        }
-    });
+        });
 
     document.getElementById("itemForm")
         .addEventListener("submit", async function(event) {
+            event.preventDefault();
 
-        event.preventDefault();
+            if (!checkLogin()) return;
 
-        try {
-            await prepareCSRF();
+            const button = document.getElementById("itemButton");
+            button.disabled = true;
 
-            const formData = new FormData();
+            try {
+                const categoryId = document.getElementById("itemCategory").value;
 
-            formData.append(
-                "name",
-                document.getElementById("itemName").value
-            );
+                if (!categoryId) {
+                    throw new Error("Please select a food category.");
+                }
 
-            formData.append(
-                "category",
-                document.getElementById("itemCategory").value
-            );
+                const formData = new FormData();
 
-            formData.append(
-                "description",
-                document.getElementById("itemDescription").value
-            );
+                formData.append("name",
+                    document.getElementById("itemName").value.trim());
 
-            formData.append(
-                "price",
-                document.getElementById("itemPrice").value
-            );
+                formData.append("category", categoryId);
 
-            const image = document.getElementById("itemImage").files[0];
+                formData.append("description",
+                    document.getElementById("itemDescription").value.trim());
 
-            if (image) {
-                formData.append("image", image);
+                formData.append("price",
+                    document.getElementById("itemPrice").value);
+
+                const image = document.getElementById("itemImage").files[0];
+
+                if (image) {
+                    formData.append("image", image);
+                }
+
+                await apiRequest(ITEM_URL, {
+                    method: "POST",
+                    body: formData
+                });
+
+                showMessage("Food item added successfully!", true);
+                this.reset();
+
+                await loadMenuItems();
+
+            } catch (error) {
+                showMessage(error.message);
+            } finally {
+                button.disabled = false;
             }
-
-            const response = await fetch(ITEM_URL, {
-                method: "POST",
-                credentials: "include",
-                headers: {
-                    "X-CSRFToken": getCookie("csrftoken")
-                },
-                body: formData
-            });
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(JSON.stringify(data));
-            }
-
-            showMessage("Food item added successfully!", true);
-            this.reset();
-
-            await loadMenuItems();
-
-        } catch (error) {
-            showMessage(error.message);
-        }
-    });
+        });
 
     async function toggleAvailability(item) {
         try {
-            await prepareCSRF();
-
-            const response = await fetch(ITEM_URL + item.id + "/", {
+            await apiRequest(ITEM_URL + item.id + "/", {
                 method: "PATCH",
-                credentials: "include",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRFToken": getCookie("csrftoken")
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     is_available: !item.is_available
                 })
             });
-
-            if (!response.ok) {
-                throw new Error("Unable to update availability.");
-            }
 
             showMessage("Availability updated!", true);
             await loadMenuItems();
@@ -394,19 +410,9 @@
         }
 
         try {
-            await prepareCSRF();
-
-            const response = await fetch(ITEM_URL + id + "/", {
-                method: "DELETE",
-                credentials: "include",
-                headers: {
-                    "X-CSRFToken": getCookie("csrftoken")
-                }
+            await apiRequest(ITEM_URL + id + "/", {
+                method: "DELETE"
             });
-
-            if (!response.ok) {
-                throw new Error("Unable to delete food item.");
-            }
 
             showMessage("Food item deleted successfully!", true);
             await loadMenuItems();
@@ -417,12 +423,15 @@
     }
 
     async function initializePage() {
+        if (!checkLogin()) return;
+
         try {
-            await prepareCSRF();
             await loadCategories();
             await loadMenuItems();
         } catch (error) {
             showMessage(error.message);
+            document.getElementById("menuList").textContent =
+                "Menu load nahi ho saka.";
         }
     }
 

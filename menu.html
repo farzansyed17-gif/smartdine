@@ -127,7 +127,7 @@ button { cursor: pointer; }
     overflow-wrap: anywhere;
 }
 
-#orderMessage.show { display: block !important; }
+#orderMessage.show { display: block; }
 
 #orderMessage.success {
     background: #e8f8ed;
@@ -184,7 +184,6 @@ button { cursor: pointer; }
         <h2>Customer Details</h2>
 
         <form id="orderForm">
-
             <input
                 type="text"
                 id="customerName"
@@ -207,7 +206,6 @@ button { cursor: pointer; }
             >
                 Place Order
             </button>
-
         </form>
 
         <div id="orderMessage" role="status" aria-live="polite"></div>
@@ -223,35 +221,41 @@ button { cursor: pointer; }
 </div>
 
 <script>
-
-// API CONFIGURATION
 const API = "https://smartdine-backend-qxzb.onrender.com/api/";
 
 const params = new URLSearchParams(window.location.search);
 const MENU_RESTAURANT_ID = Number(params.get("restaurant")) || 1;
 
 let RESTAURANT_ID = null;
-
-const MESSAGE_KEY = "smartdineOrderMessage";
-
 let menuItems = [];
 let cart = [];
 let selectedCategory = "all";
 
+const MESSAGE_KEY = "smartdineOrderMessage";
 
-// SHOW MESSAGE
 function showMessage(text, type) {
     const message = document.getElementById("orderMessage");
     const clearButton = document.getElementById("clearMessageButton");
 
     message.textContent = text;
     message.className = "show " + type;
-
     clearButton.classList.add("show");
 }
 
+function clearMessage() {
+    sessionStorage.removeItem(MESSAGE_KEY);
 
-// RESTORE MESSAGE
+    const message = document.getElementById("orderMessage");
+    message.textContent = "";
+    message.className = "";
+
+    document.getElementById("clearMessageButton")
+        .classList.remove("show");
+}
+
+document.getElementById("clearMessageButton")
+    .addEventListener("click", clearMessage);
+
 function restoreMessage() {
     const savedMessage = sessionStorage.getItem(MESSAGE_KEY);
 
@@ -260,101 +264,66 @@ function restoreMessage() {
     }
 }
 
-
-// CLEAR MESSAGE
-document.getElementById("clearMessageButton").addEventListener(
-    "click",
-    function() {
-
-        sessionStorage.removeItem(MESSAGE_KEY);
-
-        const message = document.getElementById("orderMessage");
-
-        message.textContent = "";
-        message.className = "";
-
-        this.classList.remove("show");
-    }
-);
-
-
-// LOAD MENU
 async function loadMenu() {
+    const itemsContainer = document.getElementById("items");
 
     try {
-
         const response = await fetch(
             API + "public-menu/" + MENU_RESTAURANT_ID + "/"
         );
 
-        if (!response.ok) {
-            throw new Error("Menu could not be loaded. HTTP " + response.status);
-        }
-
         const data = await response.json();
 
-        // GET RESTAURANT ID FROM BACKEND RESPONSE
-        RESTAURANT_ID = Number(data.restaurant && data.restaurant.id);
-
-        if (!Number.isInteger(RESTAURANT_ID) || RESTAURANT_ID <= 0) {
-            throw new Error("Restaurant ID was not returned by backend.");
+        if (!response.ok) {
+            throw new Error(data.error || "Menu could not be loaded.");
         }
 
-        console.log("Restaurant ID loaded:", RESTAURANT_ID);
+        RESTAURANT_ID = Number(data.restaurant?.id);
 
-        document.getElementById("restaurantName").innerText =
+        if (!Number.isInteger(RESTAURANT_ID) || RESTAURANT_ID <= 0) {
+            throw new Error("Invalid restaurant information.");
+        }
+
+        document.getElementById("restaurantName").textContent =
             data.restaurant.name || "SmartDine";
 
-        document.getElementById("restaurantDescription").innerText =
+        document.getElementById("restaurantDescription").textContent =
             data.restaurant.description || "";
 
-        menuItems = data.items || [];
+        menuItems = Array.isArray(data.items) ? data.items : [];
 
         showCategories(data.categories || []);
         showItems();
 
     } catch (error) {
-
-        document.getElementById("items").innerText =
-            "Unable to load menu. Please check the server.";
-
-        console.error("Menu error:", error);
+        itemsContainer.textContent = error.message;
+        console.error("Menu loading error:", error);
     }
 }
 
-
-// SHOW CATEGORIES
 function showCategories(categories) {
-
     const container = document.getElementById("categories");
-
     container.innerHTML = "";
 
     const allButton = document.createElement("button");
-
     allButton.className = "category-btn active";
-    allButton.innerText = "All";
+    allButton.textContent = "All";
     allButton.onclick = () => filterCategory("all", allButton);
 
     container.appendChild(allButton);
 
     categories.forEach(category => {
-
         const button = document.createElement("button");
 
         button.className = "category-btn";
-        button.innerText = category.name;
-
+        button.textContent = category.name;
         button.onclick = () => filterCategory(category.id, button);
 
         container.appendChild(button);
     });
 }
 
-
-// FILTER CATEGORY
 function filterCategory(categoryId, button) {
-
     selectedCategory = categoryId;
 
     document.querySelectorAll(".category-btn").forEach(btn => {
@@ -362,84 +331,67 @@ function filterCategory(categoryId, button) {
     });
 
     button.classList.add("active");
-
     showItems();
 }
 
-
-// SHOW ITEMS
 function showItems() {
-
     const container = document.getElementById("items");
-
     container.innerHTML = "";
 
     const filteredItems = menuItems.filter(item => {
-
         return selectedCategory === "all" ||
             String(item.category) === String(selectedCategory);
-
     });
 
     if (filteredItems.length === 0) {
-
-        container.innerText = "No food items available.";
+        container.textContent = "No food items available.";
         return;
     }
 
     filteredItems.forEach(item => {
-
         const card = document.createElement("div");
-
         card.className = "item";
 
         const image = document.createElement("img");
-
         image.alt = item.name;
-
         image.src = item.image
             ? new URL(item.image, API).href
             : "https://placehold.co/400x250?text=Food";
 
+        image.onerror = () => {
+            image.src = "https://placehold.co/400x250?text=Food";
+        };
+
         const name = document.createElement("h3");
-        name.innerText = item.name;
+        name.textContent = item.name;
 
         const description = document.createElement("p");
-        description.innerText = item.description || "";
+        description.textContent = item.description || "";
 
         const price = document.createElement("p");
         price.className = "price";
-        price.innerText = "₹" + item.price;
+        price.textContent = "₹" + item.price;
 
         const button = document.createElement("button");
-
         button.className = "add";
-        button.innerText = "Add to Cart";
-
+        button.textContent = "Add to Cart";
         button.onclick = () => addToCart(item.id);
 
         card.append(image, name, description, price, button);
-
         container.appendChild(card);
     });
 }
 
-
-// ADD TO CART
 function addToCart(itemId) {
-
-    const item = menuItems.find(i => i.id === itemId);
+    const item = menuItems.find(i => Number(i.id) === Number(itemId));
 
     if (!item) return;
 
     const existing = cart.find(i => i.id === itemId);
 
     if (existing) {
-
         existing.quantity++;
-
     } else {
-
         cart.push({
             id: item.id,
             name: item.name,
@@ -451,10 +403,7 @@ function addToCart(itemId) {
     displayCart();
 }
 
-
-// CHANGE QUANTITY
 function changeQuantity(itemId, change) {
-
     const item = cart.find(i => i.id === itemId);
 
     if (!item) return;
@@ -462,68 +411,54 @@ function changeQuantity(itemId, change) {
     item.quantity += change;
 
     if (item.quantity <= 0) {
-
         cart = cart.filter(i => i.id !== itemId);
     }
 
     displayCart();
 }
 
-
-// DISPLAY CART
 function displayCart() {
-
     const container = document.getElementById("cartItems");
-
     let total = 0;
 
     container.innerHTML = "";
 
     if (cart.length === 0) {
-        container.innerText = "No items added yet.";
+        container.textContent = "No items added yet.";
     }
 
     cart.forEach(item => {
-
         const subtotal = item.price * item.quantity;
-
         total += subtotal;
 
         const row = document.createElement("div");
         row.className = "cart-row";
 
         const details = document.createElement("span");
-
-        details.innerText =
+        details.textContent =
             `${item.name} × ${item.quantity} = ₹${subtotal.toFixed(2)}`;
 
         const controls = document.createElement("span");
 
         const minus = document.createElement("button");
-        minus.innerText = "-";
+        minus.textContent = "-";
         minus.onclick = () => changeQuantity(item.id, -1);
 
         const plus = document.createElement("button");
-        plus.innerText = "+";
+        plus.textContent = "+";
         plus.onclick = () => changeQuantity(item.id, 1);
 
         controls.append(minus, plus);
-
         row.append(details, controls);
-
         container.appendChild(row);
     });
 
-    document.getElementById("total").innerText =
-        total.toFixed(2);
+    document.getElementById("total").textContent = total.toFixed(2);
 }
 
-
-// PLACE ORDER
 document.getElementById("orderForm").addEventListener(
     "submit",
     async function(event) {
-
         event.preventDefault();
 
         const button = document.getElementById("placeOrderButton");
@@ -531,8 +466,12 @@ document.getElementById("orderForm").addEventListener(
         if (button.disabled) return;
 
         if (cart.length === 0) {
-
             showMessage("Please add items to your cart.", "error");
+            return;
+        }
+
+        if (!RESTAURANT_ID) {
+            showMessage("Restaurant menu is still loading. Please try again.", "error");
             return;
         }
 
@@ -543,71 +482,42 @@ document.getElementById("orderForm").addEventListener(
             document.getElementById("paymentMethod").value;
 
         if (!customerName || !paymentMethod) {
-
             showMessage("Please enter all customer details.", "error");
             return;
         }
 
-        if (!Number.isInteger(RESTAURANT_ID) || RESTAURANT_ID <= 0) {
-
-            showMessage(
-                "Restaurant details are still loading. Please refresh and try again.",
-                "error"
-            );
-
-            return;
-        }
-
-        const total = cart.reduce(
-            (sum, item) => sum + item.price * item.quantity,
-            0
-        );
-
+        // Backend accepts only these fields.
+        // Server calculates item prices and total from the database.
         const orderData = {
-
-            restaurant_id: Number(RESTAURANT_ID),
-
+            restaurant_id: RESTAURANT_ID,
             customer_name: customerName,
-
             payment_method: paymentMethod,
-
-            total_amount: total.toFixed(2),
-
             items: cart.map(item => ({
-
-                item_name: item.name,
-
-                quantity: item.quantity,
-
-                price: item.price.toFixed(2)
-
+                menu_item_id: item.id,
+                quantity: item.quantity
             }))
         };
 
-        console.log("Sending order data:", orderData);
-
         button.disabled = true;
-        button.innerText = "Placing Order...";
+        button.textContent = "Placing Order...";
 
         try {
-
             const response = await fetch(API + "orders/", {
-
                 method: "POST",
-
                 headers: {
                     "Content-Type": "application/json"
                 },
-
                 body: JSON.stringify(orderData)
-
             });
 
             const result = await response.json();
 
             if (!response.ok) {
+                const errorText = result.error ||
+                    result.detail ||
+                    JSON.stringify(result);
 
-                throw new Error(JSON.stringify(result));
+                throw new Error(errorText);
             }
 
             const confirmation =
@@ -616,38 +526,26 @@ document.getElementById("orderForm").addEventListener(
                 ". Thank you for ordering with us!";
 
             sessionStorage.setItem(MESSAGE_KEY, confirmation);
-
             showMessage(confirmation, "success");
 
             cart = [];
-
             displayCart();
-
-            document.getElementById("orderForm").reset();
+            this.reset();
 
         } catch (error) {
-
-            showMessage(
-                "Order failed: " + error.message,
-                "error"
-            );
-
+            showMessage("Order failed: " + error.message, "error");
             console.error("Order error:", error);
 
         } finally {
-
             button.disabled = false;
-            button.innerText = "Place Order";
+            button.textContent = "Place Order";
         }
     }
 );
 
-
-// INITIALIZE PAGE
 displayCart();
 restoreMessage();
 loadMenu();
-
 </script>
 
 </body>

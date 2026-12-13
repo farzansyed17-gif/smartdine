@@ -7,9 +7,7 @@
 <title>SmartDine - Track Order</title>
 
 <style>
-* {
-    box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
     margin: 0;
@@ -60,7 +58,7 @@ button {
 }
 
 button:disabled {
-    opacity: 0.6;
+    opacity: .6;
     cursor: not-allowed;
 }
 
@@ -68,6 +66,7 @@ button:disabled {
     margin-top: 15px;
     color: #b42318;
     font-weight: bold;
+    overflow-wrap: anywhere;
 }
 
 #trackingResult {
@@ -78,9 +77,7 @@ button:disabled {
     border-radius: 10px;
 }
 
-#trackingResult.show {
-    display: block;
-}
+#trackingResult.show { display: block; }
 
 .status {
     font-size: 22px;
@@ -89,9 +86,7 @@ button:disabled {
     margin: 12px 0;
 }
 
-.steps {
-    margin-top: 20px;
-}
+.steps { margin-top: 20px; }
 
 .step {
     padding: 12px;
@@ -123,19 +118,17 @@ button:disabled {
 </header>
 
 <div class="container">
-
     <div class="card">
 
         <h2>Order Tracking</h2>
-
-        <p>Enter your order details to check your order status.</p>
+        <p>Enter your order ID and customer name to check your order status.</p>
 
         <form id="trackingForm">
-
             <input
-                type="text"
+                type="number"
                 id="orderId"
                 placeholder="Enter Order ID"
+                min="1"
                 required
             >
 
@@ -143,27 +136,24 @@ button:disabled {
                 type="text"
                 id="customerName"
                 placeholder="Enter Customer Name"
+                maxlength="100"
                 required
             >
 
             <button type="submit" id="trackButton">
                 Track Order
             </button>
-
         </form>
 
-        <div id="message" role="alert"></div>
+        <div id="message" role="alert" aria-live="polite"></div>
 
-        <div id="trackingResult">
-
+        <div id="trackingResult" aria-live="polite">
             <h3>Order Details</h3>
 
             <p>Order ID: <strong id="resultId"></strong></p>
-
             <p>Customer: <strong id="resultName"></strong></p>
 
             <p>Current Status:</p>
-
             <div class="status" id="resultStatus"></div>
 
             <p>Payment Status: <strong id="paymentStatus"></strong></p>
@@ -174,13 +164,10 @@ button:disabled {
                 <div class="step" id="step-Ready">3. Ready</div>
                 <div class="step" id="step-Completed">4. Completed</div>
             </div>
-
         </div>
 
         <a class="home-link" href="menu.html">Back to Menu</a>
-
     </div>
-
 </div>
 
 <script>
@@ -199,7 +186,7 @@ const statuses = [
 ];
 
 function showStatus(status) {
-    document.getElementById("resultStatus").innerText = status;
+    document.getElementById("resultStatus").textContent = status;
 
     statuses.forEach(item => {
         document.getElementById("step-" + item)
@@ -208,14 +195,14 @@ function showStatus(status) {
 
     const currentIndex = statuses.indexOf(status);
 
-    if (currentIndex !== -1) {
-        statuses.forEach((item, index) => {
-            if (index <= currentIndex) {
-                document.getElementById("step-" + item)
-                    .classList.add("active");
-            }
-        });
-    }
+    if (currentIndex === -1) return;
+
+    statuses.forEach((item, index) => {
+        if (index <= currentIndex) {
+            document.getElementById("step-" + item)
+                .classList.add("active");
+        }
+    });
 }
 
 form.addEventListener("submit", async function(event) {
@@ -224,11 +211,16 @@ form.addEventListener("submit", async function(event) {
     const orderId = document.getElementById("orderId").value.trim();
     const customerName = document.getElementById("customerName").value.trim();
 
-    message.innerText = "";
+    message.textContent = "";
     resultBox.classList.remove("show");
 
+    if (!orderId || Number(orderId) <= 0 || !customerName) {
+        message.textContent = "Please enter a valid order ID and customer name.";
+        return;
+    }
+
     button.disabled = true;
-    button.innerText = "Checking...";
+    button.textContent = "Checking...";
 
     try {
         const params = new URLSearchParams({
@@ -243,12 +235,14 @@ form.addEventListener("submit", async function(event) {
         const data = await response.json();
 
         if (!response.ok) {
-            throw new Error(data.error || "Unable to find order.");
+            throw new Error(
+                data.error || data.detail || "Unable to find order."
+            );
         }
 
-        document.getElementById("resultId").innerText = data.order_id;
-        document.getElementById("resultName").innerText = data.customer_name;
-        document.getElementById("paymentStatus").innerText =
+        document.getElementById("resultId").textContent = data.order_id;
+        document.getElementById("resultName").textContent = data.customer_name;
+        document.getElementById("paymentStatus").textContent =
             data.payment_status;
 
         showStatus(data.status);
@@ -256,12 +250,12 @@ form.addEventListener("submit", async function(event) {
         resultBox.classList.add("show");
 
     } catch (error) {
-        message.innerText = error.message;
-        console.error(error);
+        message.textContent = error.message;
+        console.error("Tracking error:", error);
 
     } finally {
         button.disabled = false;
-        button.innerText = "Track Order";
+        button.textContent = "Track Order";
     }
 });
 </script>
