@@ -531,7 +531,32 @@ document.getElementById("orderForm").addEventListener(
                 ". Thank you for ordering with us!";
 
             sessionStorage.setItem(MESSAGE_KEY, confirmation);
-            showMessage(confirmation, "success");
+           showMessage(confirmation, "success");
+
+const trackLink = document.createElement("a");
+
+const trackingUrl = new URL(
+    "tracking.html",
+    window.location.href
+);
+
+trackingUrl.searchParams.set("order_id", result.id);
+trackingUrl.searchParams.set("customer_name", customerName);
+
+trackLink.href = trackingUrl.href;
+trackLink.textContent = "Track Your Order →";
+
+trackLink.style.display = "block";
+trackLink.style.textAlign = "center";
+trackLink.style.padding = "13px";
+trackLink.style.marginTop = "15px";
+trackLink.style.background = "#ff6b00";
+trackLink.style.color = "white";
+trackLink.style.borderRadius = "6px";
+trackLink.style.textDecoration = "none";
+trackLink.style.fontWeight = "bold";
+
+document.getElementById("orderMessage").appendChild(trackLink);
 
             cart = [];
             displayCart();

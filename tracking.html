@@ -187,9 +187,7 @@ function showStatus(status) {
     }
 }
 
-form.addEventListener("submit", async function(event) {
-    event.preventDefault();
-
+async function trackOrder() {
     const orderId = document.getElementById("orderId").value.trim();
     const customerName = document.getElementById("customerName").value.trim();
 
@@ -224,13 +222,30 @@ form.addEventListener("submit", async function(event) {
 
     } catch (error) {
         message.innerText = error.message;
-        console.error(error);
+        console.error("Tracking error:", error);
 
     } finally {
         button.disabled = false;
         button.innerText = "Track Order";
     }
+}
+
+form.addEventListener("submit", function(event) {
+    event.preventDefault();
+    trackOrder();
 });
+
+// Read order details passed from the menu page.
+const urlParams = new URLSearchParams(window.location.search);
+const urlOrderId = urlParams.get("order_id");
+const urlCustomerName = urlParams.get("customer_name");
+
+if (urlOrderId && urlCustomerName) {
+    document.getElementById("orderId").value = urlOrderId;
+    document.getElementById("customerName").value = urlCustomerName;
+
+    trackOrder();
+}
 </script>
 
 </body>
