@@ -113,32 +113,11 @@
 </div>
 
 <script>
-    // API CONFIGURATION
     const API = "https://smartdine-backend-qxzb.onrender.com/api/";
-    const API_URL = API;
-    const PROFILE_URL = API_URL + "restaurant/profile/";
-    const TOKEN_KEY = "smartdine_token";
+    const PROFILE_URL = API + "restaurant/profile/";
 
     let profileExists = false;
-
-    function getToken() {
-        try {
-            return localStorage.getItem(TOKEN_KEY) || "";
-        } catch (error) {
-            return "";
-        }
-    }
-
-    function authHeaders(extra = {}) {
-        const headers = { ...extra };
-        const token = getToken();
-
-        if (token) {
-            headers["Authorization"] = "Token " + token;
-        }
-
-        return headers;
-    }
+    let csrfToken = "";
 
     function showMessage(text, type = "") {
         const message = document.getElementById("message");
@@ -156,24 +135,35 @@
         }
     }
 
-    async function loadProfile() {
-        if (!getToken()) {
-            showMessage("Please login as restaurant owner first.", "error");
-            return;
+    async function getCSRFToken() {
+        const response = await fetch(API + "csrf/", {
+            method: "GET",
+            credentials: "include"
+        });
+
+        const data = await readResponse(response);
+
+        if (!response.ok || !data.csrfToken) {
+            throw new Error("Unable to get CSRF token. Please login again.");
         }
 
+        csrfToken = data.csrfToken;
+        return csrfToken;
+    }
+
+    async function loadProfile() {
         showMessage("Loading restaurant profile...");
 
         try {
             const response = await fetch(PROFILE_URL, {
                 method: "GET",
-                headers: authHeaders()
+                credentials: "include"
             });
 
             const data = await readResponse(response);
 
             if (response.status === 401 || response.status === 403) {
-                showMessage("Login session is invalid. Please login again.", "error");
+                showMessage("Please login as restaurant owner first.", "error");
                 return;
             }
 
@@ -233,16 +223,13 @@
     document.getElementById("profileForm").addEventListener("submit", async function(event) {
         event.preventDefault();
 
-        if (!getToken()) {
-            showMessage("Please login as restaurant owner first.", "error");
-            return;
-        }
-
         const button = document.getElementById("saveButton");
         button.disabled = true;
         button.textContent = "Saving...";
 
         try {
+            await getCSRFToken();
+
             const formData = new FormData();
 
             formData.append("restaurant_name", document.getElementById("restaurantName").value.trim());
@@ -259,22 +246,27 @@
 
             const response = await fetch(PROFILE_URL, {
                 method: profileExists ? "PATCH" : "POST",
-                headers: authHeaders(),
+                credentials: "include",
+                headers: {
+                    "X-CSRFToken": csrfToken
+                },
                 body: formData
             });
 
             const data = await readResponse(response);
 
             if (response.status === 401 || response.status === 403) {
-                throw new Error("Login session invalid. Please login again.");
+                throw new Error(data.detail || data.error || "Login or permission error. Please login again.");
             }
 
             if (!response.ok) {
-                throw new Error(JSON.stringify(data));
+                throw new Error(data.detail || data.error || JSON.stringify(data));
             }
 
             profileExists = true;
             showMessage("Restaurant profile saved successfully!", "success");
+
+            document.getElementById("saveButton").textContent = "Update Profile";
 
         } catch (error) {
             console.error("Profile save error:", error);
