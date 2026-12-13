@@ -98,18 +98,12 @@
 
         <form id="categoryForm">
             <label>Category Name</label>
-            <input
-                type="text"
-                id="categoryName"
-                placeholder="Example: Pizza, Burger, Drinks"
-                required
-            >
+            <input type="text" id="categoryName"
+                   placeholder="Example: Pizza, Burger, Drinks" required>
 
             <label>Description</label>
-            <textarea
-                id="categoryDescription"
-                placeholder="Category description"
-            ></textarea>
+            <textarea id="categoryDescription"
+                      placeholder="Category description"></textarea>
 
             <button type="submit" id="categoryButton">Add Category</button>
         </form>
@@ -120,12 +114,8 @@
 
         <form id="itemForm">
             <label>Food Name</label>
-            <input
-                type="text"
-                id="itemName"
-                placeholder="Example: Veg Burger"
-                required
-            >
+            <input type="text" id="itemName"
+                   placeholder="Example: Veg Burger" required>
 
             <label>Category</label>
             <select id="itemCategory" required>
@@ -133,19 +123,12 @@
             </select>
 
             <label>Description</label>
-            <textarea
-                id="itemDescription"
-                placeholder="Food description"
-            ></textarea>
+            <textarea id="itemDescription"
+                      placeholder="Food description"></textarea>
 
             <label>Price (₹)</label>
-            <input
-                type="number"
-                id="itemPrice"
-                min="0.01"
-                step="0.01"
-                required
-            >
+            <input type="number" id="itemPrice"
+                   min="0.01" step="0.01" required>
 
             <label>Food Image</label>
             <input type="file" id="itemImage" accept="image/*">
@@ -159,7 +142,7 @@
         <div id="menuList">Loading menu...</div>
     </div>
 
-    <p id="message" role="status"></p>
+    <p id="message" role="status" aria-live="polite"></p>
 
 </div>
 
@@ -167,20 +150,8 @@
     const BASE_URL = "https://smartdine-backend-qxzb.onrender.com/api/";
     const CATEGORY_URL = BASE_URL + "categories/";
     const ITEM_URL = BASE_URL + "menu-items/";
-    const TOKEN_KEY = "smartdine_token";
 
-    function getToken() {
-        return localStorage.getItem(TOKEN_KEY) || "";
-    }
-
-    function authHeaders(extraHeaders = {}) {
-        const token = getToken();
-
-        return {
-            ...extraHeaders,
-            ...(token ? { "Authorization": "Token " + token } : {})
-        };
-    }
+    let csrfToken = "";
 
     function showMessage(message, success = false) {
         const element = document.getElementById("message");
@@ -188,42 +159,64 @@
         element.style.color = success ? "green" : "red";
     }
 
-    async function apiRequest(url, options = {}) {
-        const response = await fetch(url, {
-            ...options,
-            headers: authHeaders(options.headers || {})
-        });
-
+    async function readResponse(response) {
         const text = await response.text();
-        let data = {};
 
         try {
-            data = text ? JSON.parse(text) : {};
+            return text ? JSON.parse(text) : {};
         } catch {
-            data = { error: text || "Invalid server response" };
+            return { error: text || "Invalid server response." };
+        }
+    }
+
+    async function getCSRFToken() {
+        const response = await fetch(BASE_URL + "csrf/", {
+            method: "GET",
+            credentials: "include"
+        });
+
+        const data = await readResponse(response);
+
+        if (!response.ok || !data.csrfToken) {
+            throw new Error("Unable to get CSRF token. Please login again.");
         }
 
+        csrfToken = data.csrfToken;
+        return csrfToken;
+    }
+
+    async function apiRequest(url, options = {}) {
+        const method = (options.method || "GET").toUpperCase();
+        const headers = { ...(options.headers || {}) };
+
+        if (["POST", "PATCH", "PUT", "DELETE"].includes(method)) {
+            await getCSRFToken();
+            headers["X-CSRFToken"] = csrfToken;
+        }
+
+        const response = await fetch(url, {
+            ...options,
+            credentials: "include",
+            headers
+        });
+
+        const data = await readResponse(response);
+
         if (response.status === 401 || response.status === 403) {
-            throw new Error("Login session invalid hai. Dashboard se dobara login karein.");
+            throw new Error(
+                data.detail || data.error ||
+                "Login or permission error. Please login from Dashboard."
+            );
         }
 
         if (!response.ok) {
-            const detail = data.error || data.detail ||
-                JSON.stringify(data) || "Request failed";
-            throw new Error(detail);
+            throw new Error(
+                data.error || data.detail || JSON.stringify(data) ||
+                "Request failed."
+            );
         }
 
         return data;
-    }
-
-    function checkLogin() {
-        if (!getToken()) {
-            showMessage("Please login as restaurant owner from Dashboard first.");
-            document.getElementById("menuList").textContent =
-                "Login required to view your menu.";
-            return false;
-        }
-        return true;
     }
 
     async function loadCategories() {
@@ -271,8 +264,7 @@
             const availability = document.createElement("p");
             availability.className = "status";
             availability.textContent = item.is_available
-                ? "Available"
-                : "Unavailable";
+                ? "Available" : "Unavailable";
 
             div.append(title, price, description, availability);
 
@@ -286,9 +278,7 @@
 
             const toggleButton = document.createElement("button");
             toggleButton.textContent = item.is_available
-                ? "Mark Unavailable"
-                : "Mark Available";
-
+                ? "Mark Unavailable" : "Mark Available";
             toggleButton.onclick = () => toggleAvailability(item);
 
             const deleteButton = document.createElement("button");
@@ -305,8 +295,6 @@
     document.getElementById("categoryForm")
         .addEventListener("submit", async function(event) {
             event.preventDefault();
-
-            if (!checkLogin()) return;
 
             const button = document.getElementById("categoryButton");
             button.disabled = true;
@@ -338,13 +326,12 @@
         .addEventListener("submit", async function(event) {
             event.preventDefault();
 
-            if (!checkLogin()) return;
-
             const button = document.getElementById("itemButton");
             button.disabled = true;
 
             try {
-                const categoryId = document.getElementById("itemCategory").value;
+                const categoryId =
+                    document.getElementById("itemCategory").value;
 
                 if (!categoryId) {
                     throw new Error("Please select a food category.");
@@ -376,7 +363,6 @@
 
                 showMessage("Food item added successfully!", true);
                 this.reset();
-
                 await loadMenuItems();
 
             } catch (error) {
@@ -423,7 +409,7 @@
     }
 
     async function initializePage() {
-        if (!checkLogin()) return;
+        showMessage("Checking restaurant login...");
 
         try {
             await loadCategories();
