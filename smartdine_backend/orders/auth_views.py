@@ -5,9 +5,8 @@ from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.http import JsonResponse
-from django.views.decorators.csrf import ensure_csrf_cookie
+from django.views.decorators.csrf import ensure_csrf_cookie, csrf_protect
 from django.views.decorators.http import require_POST, require_GET
-
 
 User = get_user_model()
 
@@ -18,6 +17,7 @@ def csrf(request):
     return JsonResponse({"message": "CSRF cookie set"})
 
 
+@csrf_protect
 @require_POST
 def owner_register(request):
     try:
@@ -29,38 +29,23 @@ def owner_register(request):
         confirm_password = data.get("confirm_password", "")
 
         if not username or not email or not password:
-            return JsonResponse(
-                {"error": "All fields are required"},
-                status=400
-            )
+            return JsonResponse({"error": "All fields are required"}, status=400)
 
         if password != confirm_password:
-            return JsonResponse(
-                {"error": "Passwords do not match"},
-                status=400
-            )
+            return JsonResponse({"error": "Passwords do not match"}, status=400)
 
         if User.objects.filter(username=username).exists():
-            return JsonResponse(
-                {"error": "Username already exists"},
-                status=400
-            )
+            return JsonResponse({"error": "Username already exists"}, status=400)
 
         if User.objects.filter(email=email).exists():
-            return JsonResponse(
-                {"error": "Email already registered"},
-                status=400
-            )
+            return JsonResponse({"error": "Email already registered"}, status=400)
 
         try:
             validate_password(password)
         except ValidationError as error:
-            return JsonResponse(
-                {"error": list(error.messages)},
-                status=400
-            )
+            return JsonResponse({"error": list(error.messages)}, status=400)
 
-        user = User.objects.create_user(
+        User.objects.create_user(
             username=username,
             email=email,
             password=password,
@@ -73,12 +58,10 @@ def owner_register(request):
         )
 
     except (json.JSONDecodeError, TypeError):
-        return JsonResponse(
-            {"error": "Invalid request"},
-            status=400
-        )
+        return JsonResponse({"error": "Invalid request"}, status=400)
 
 
+@csrf_protect
 @require_POST
 def owner_login(request):
     try:
@@ -109,12 +92,10 @@ def owner_login(request):
         )
 
     except (json.JSONDecodeError, TypeError):
-        return JsonResponse(
-            {"error": "Invalid request"},
-            status=400
-        )
+        return JsonResponse({"error": "Invalid request"}, status=400)
 
 
+@csrf_protect
 @require_POST
 def owner_logout(request):
     logout(request)
@@ -126,7 +107,4 @@ def check_owner(request):
     if request.user.is_authenticated and request.user.is_staff:
         return JsonResponse({"authenticated": True})
 
-    return JsonResponse(
-        {"authenticated": False},
-        status=401
-    )
+    return JsonResponse({"authenticated": False}, status=401)
