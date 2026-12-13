@@ -199,11 +199,7 @@ button { cursor: pointer; }
                 <option value="Card">Debit/Credit Card</option>
             </select>
 
-            <button
-                type="submit"
-                class="place-order"
-                id="placeOrderButton"
-            >
+            <button type="submit" class="place-order" id="placeOrderButton">
                 Place Order
             </button>
         </form>
@@ -387,7 +383,7 @@ function addToCart(itemId) {
 
     if (!item) return;
 
-    const existing = cart.find(i => i.id === itemId);
+    const existing = cart.find(i => Number(i.id) === Number(itemId));
 
     if (existing) {
         existing.quantity++;
@@ -404,14 +400,14 @@ function addToCart(itemId) {
 }
 
 function changeQuantity(itemId, change) {
-    const item = cart.find(i => i.id === itemId);
+    const item = cart.find(i => Number(i.id) === Number(itemId));
 
     if (!item) return;
 
     item.quantity += change;
 
     if (item.quantity <= 0) {
-        cart = cart.filter(i => i.id !== itemId);
+        cart = cart.filter(i => Number(i.id) !== Number(itemId));
     }
 
     displayCart();
@@ -471,7 +467,10 @@ document.getElementById("orderForm").addEventListener(
         }
 
         if (!RESTAURANT_ID) {
-            showMessage("Restaurant menu is still loading. Please try again.", "error");
+            showMessage(
+                "Restaurant menu is still loading. Please try again.",
+                "error"
+            );
             return;
         }
 
@@ -486,14 +485,22 @@ document.getElementById("orderForm").addEventListener(
             return;
         }
 
-        // Backend accepts only these fields.
-        // Server calculates item prices and total from the database.
+        // Calculate total and include required item fields.
+        const totalAmount = cart.reduce(
+            (sum, item) => sum + Number(item.price) * item.quantity,
+            0
+        );
+
         const orderData = {
             restaurant_id: RESTAURANT_ID,
             customer_name: customerName,
             payment_method: paymentMethod,
+            total_amount: totalAmount.toFixed(2),
+
             items: cart.map(item => ({
                 menu_item_id: item.id,
+                item_name: item.name,
+                price: Number(item.price).toFixed(2),
                 quantity: item.quantity
             }))
         };
@@ -513,11 +520,9 @@ document.getElementById("orderForm").addEventListener(
             const result = await response.json();
 
             if (!response.ok) {
-                const errorText = result.error ||
-                    result.detail ||
-                    JSON.stringify(result);
-
-                throw new Error(errorText);
+                throw new Error(
+                    JSON.stringify(result)
+                );
             }
 
             const confirmation =
