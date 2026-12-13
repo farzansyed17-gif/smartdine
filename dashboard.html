@@ -57,6 +57,11 @@
 
         button:hover { background: #146b39; }
 
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
         #logoutBtn {
             float: right;
             background: #b3261e;
@@ -137,7 +142,6 @@
         <p id="loginError" role="alert"></p>
     </div>
 
-
     <!-- DASHBOARD -->
     <div id="dashboardContent">
 
@@ -201,7 +205,6 @@
         </div>
     </div>
 
-
 <script>
 
 const API = "https://smartdine-backend-qxzb.onrender.com/api/";
@@ -223,38 +226,11 @@ let knownOrderIds = null;
 let isLoading = false;
 let refreshTimer = null;
 
-
-// GET CSRF TOKEN FROM COOKIE
-function getCookie(name) {
-
-    const cookies = document.cookie.split(";");
-
-    for (let cookie of cookies) {
-
-        cookie = cookie.trim();
-
-        if (cookie.startsWith(name + "=")) {
-            return decodeURIComponent(
-                cookie.substring(name.length + 1)
-            );
-        }
-    }
-
-    return null;
-}
+// CSRF TOKEN STORAGE
+let csrfToken = "";
 
 
-// COMMON FETCH OPTIONS FOR AUTHENTICATED REQUESTS
-function secureHeaders() {
-
-    return {
-        "Content-Type": "application/json",
-        "X-CSRFToken": getCookie("csrftoken")
-    };
-}
-
-
-// GET CSRF COOKIE
+// GET CSRF TOKEN FROM DJANGO
 async function getCSRFToken() {
 
     const response = await fetch(API + "csrf/", {
@@ -266,15 +242,31 @@ async function getCSRFToken() {
         throw new Error("Could not get CSRF token.");
     }
 
-    if (!getCookie("csrftoken")) {
-        throw new Error("CSRF cookie not found.");
+    const data = await response.json();
+
+    csrfToken = data.csrfToken;
+
+    if (!csrfToken) {
+        throw new Error("CSRF token not received from server.");
     }
+}
+
+
+// COMMON HEADERS
+function secureHeaders() {
+
+    return {
+        "Content-Type": "application/json",
+        "X-CSRFToken": csrfToken
+    };
 }
 
 
 // CHECK OWNER LOGIN
 async function checkOwner() {
+
     try {
+
         const response = await fetch(API + "check-owner/", {
             credentials: "include"
         });
@@ -282,16 +274,22 @@ async function checkOwner() {
         const result = await response.json();
 
         if (response.ok && result.authenticated === true) {
+
             showDashboard();
+
         } else {
+
             showLogin();
+
         }
 
     } catch (error) {
+
         document.getElementById("loginError").innerText =
             "Cannot connect to Django server.";
 
         showLogin();
+
     }
 }
 
@@ -300,7 +298,9 @@ async function checkOwner() {
 function showLogin() {
 
     document.getElementById("loginBox").classList.remove("hidden");
+
     document.getElementById("dashboardContent").style.display = "none";
+
     document.getElementById("logoutBtn").classList.add("hidden");
 
     if (refreshTimer) {
@@ -314,7 +314,9 @@ function showLogin() {
 function showDashboard() {
 
     document.getElementById("loginBox").classList.add("hidden");
+
     document.getElementById("dashboardContent").style.display = "block";
+
     document.getElementById("logoutBtn").classList.remove("hidden");
 
     knownOrderIds = null;
@@ -330,57 +332,62 @@ function showDashboard() {
 
 
 // OWNER LOGIN
-document.getElementById("loginForm").addEventListener("submit", async function(event) {
+document.getElementById("loginForm").addEventListener(
+    "submit",
+    async function(event) {
 
-    event.preventDefault();
+        event.preventDefault();
 
-    const error = document.getElementById("loginError");
-    const button = document.getElementById("loginButton");
+        const error = document.getElementById("loginError");
+        const button = document.getElementById("loginButton");
 
-    error.innerText = "";
-    button.disabled = true;
+        error.innerText = "";
+        button.disabled = true;
 
-    try {
+        try {
 
-        await getCSRFToken();
+            await getCSRFToken();
 
-        const response = await fetch(API + "login/", {
+            const response = await fetch(API + "login/", {
 
-            method: "POST",
+                method: "POST",
 
-            credentials: "include",
+                credentials: "include",
 
-            headers: secureHeaders(),
+                headers: secureHeaders(),
 
-            body: JSON.stringify({
+                body: JSON.stringify({
 
-                username: document.getElementById("username").value,
-                password: document.getElementById("password").value
+                    username: document.getElementById("username").value,
 
-            })
-        });
+                    password: document.getElementById("password").value
 
-        const result = await response.json();
+                })
 
-        if (!response.ok) {
-            throw new Error(result.error || "Login failed.");
+            });
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.error || "Login failed.");
+            }
+
+            document.getElementById("password").value = "";
+
+            showDashboard();
+
+        } catch (err) {
+
+            error.innerText = err.message;
+
+        } finally {
+
+            button.disabled = false;
+
         }
 
-        document.getElementById("password").value = "";
-
-        showDashboard();
-
-    } catch (err) {
-
-        error.innerText = err.message;
-
-    } finally {
-
-        button.disabled = false;
-
     }
-
-});
+);
 
 
 // OWNER LOGOUT
@@ -455,8 +462,9 @@ async function loadOrders() {
             if (newOrders.length > 0) {
 
                 document.getElementById("notice").innerText =
-                    "🔔 New order received! Order ID: " +
+                    "New order received! Order ID: " +
                     newOrders.map(order => "#" + order.id).join(", ");
+
             }
         }
 
@@ -471,6 +479,7 @@ async function loadOrders() {
         orders.forEach(order => {
 
             if (order.status === "Pending") pending++;
+
             if (order.status === "Completed") completed++;
 
             sales += Number(order.total_amount);
@@ -478,13 +487,18 @@ async function loadOrders() {
             const row = document.createElement("tr");
 
             function addCell(value) {
+
                 const cell = document.createElement("td");
+
                 cell.textContent = value;
+
                 row.appendChild(cell);
+
                 return cell;
             }
 
             addCell(order.id);
+
             addCell(order.customer_name);
 
             addCell(
@@ -494,8 +508,11 @@ async function loadOrders() {
             );
 
             addCell("₹" + order.total_amount);
+
             addCell(order.payment_method);
 
+
+            // ORDER STATUS
             const statusCell = addCell("");
 
             const statusSelect = document.createElement("select");
@@ -503,8 +520,10 @@ async function loadOrders() {
             allowedStatuses.forEach(status => {
 
                 const option = document.createElement("option");
+
                 option.value = status;
                 option.textContent = status;
+
                 statusSelect.appendChild(option);
 
             });
@@ -518,6 +537,7 @@ async function loadOrders() {
             statusCell.appendChild(statusSelect);
 
 
+            // PAYMENT STATUS
             const paymentCell = addCell("");
 
             const paymentSelect = document.createElement("select");
@@ -525,8 +545,10 @@ async function loadOrders() {
             allowedPaymentStatuses.forEach(status => {
 
                 const option = document.createElement("option");
+
                 option.value = status;
                 option.textContent = status;
+
                 paymentSelect.appendChild(option);
 
             });
@@ -545,13 +567,21 @@ async function loadOrders() {
 
 
         if (orders.length === 0) {
+
             table.innerHTML =
                 "<tr><td colspan='7'>No orders found.</td></tr>";
+
         }
 
-        document.getElementById("totalOrders").innerText = orders.length;
-        document.getElementById("pendingOrders").innerText = pending;
-        document.getElementById("completedOrders").innerText = completed;
+        document.getElementById("totalOrders").innerText =
+            orders.length;
+
+        document.getElementById("pendingOrders").innerText =
+            pending;
+
+        document.getElementById("completedOrders").innerText =
+            completed;
+
         document.getElementById("totalSales").innerText =
             "₹" + sales.toFixed(2);
 
@@ -560,6 +590,7 @@ async function loadOrders() {
     } catch (err) {
 
         console.error(err);
+
         error.innerText = err.message;
 
     } finally {
@@ -576,6 +607,8 @@ async function updateOrderStatus(orderId, newStatus, dropdown) {
     dropdown.disabled = true;
 
     try {
+
+        await getCSRFToken();
 
         const response = await fetch(API_URL + orderId + "/", {
 
@@ -610,6 +643,7 @@ async function updateOrderStatus(orderId, newStatus, dropdown) {
     } catch (err) {
 
         document.getElementById("error").innerText = err.message;
+
         await loadOrders();
 
     } finally {
@@ -626,6 +660,8 @@ async function updatePaymentStatus(orderId, newStatus, dropdown) {
     dropdown.disabled = true;
 
     try {
+
+        await getCSRFToken();
 
         const response = await fetch(API_URL + orderId + "/", {
 
@@ -660,6 +696,7 @@ async function updatePaymentStatus(orderId, newStatus, dropdown) {
     } catch (err) {
 
         document.getElementById("error").innerText = err.message;
+
         await loadOrders();
 
     } finally {
