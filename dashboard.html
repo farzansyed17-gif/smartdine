@@ -4,15 +4,25 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SmartDine | Premium Owner Dashboard</title>
+<title>SmartDine | Owner Dashboard</title>
+
 <style>
-:root{--green:#16794b;--green-dark:#105b39;--ink:#17231d;--muted:#78857e;--line:#e8eee9;--surface:#fff;--bg:#f5f8f6;--red:#c2413b;--shadow:0 10px 30px rgba(20,55,35,.055)}
+:root {
+--green:#16794b;
+--green-dark:#105b39;
+--ink:#17231d;
+--muted:#78857e;
+--line:#e8eee9;
+--bg:#f5f8f6;
+--red:#c2413b;
+--shadow:0 10px 30px rgba(20,55,35,.055);
+}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,Arial,sans-serif}
 button,input,select{font:inherit}
 button{cursor:pointer}
 .hidden{display:none!important}
-.login-screen{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--bg)}
+.login-screen{min-height:100vh;display:grid;place-items:center;padding:24px}
 .login-box{width:min(420px,100%);padding:34px;background:white;border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow)}
 .login-brand,.brand{font-size:25px;font-weight:850}
 .login-brand span,.brand span{color:#78d6a0}
@@ -25,7 +35,8 @@ button{cursor:pointer}
 .btn-soft{background:#eaf5ee;color:var(--green-dark)}
 .btn-logout{background:#fff0ef;color:var(--red)}
 .login-box .btn{width:100%;margin-top:20px}
-.error-text{color:var(--red);font-size:13px}
+.error-text,.error{color:var(--red)}
+.error-text{font-size:13px}
 .register-note{text-align:center;font-size:13px;margin-top:22px}
 .register-note a{color:var(--green)}
 .app{min-height:100vh;display:grid;grid-template-columns:250px minmax(0,1fr)}
@@ -40,7 +51,7 @@ button{cursor:pointer}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:27px}
 .eyebrow{font-size:11px;color:var(--green);font-weight:800;letter-spacing:1.3px;text-transform:uppercase}
 .topbar h1{font-size:28px;margin:5px 0}
-.top-actions{display:flex;gap:9px;align-items:center}
+.top-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
 .date-chip{padding:10px;border:1px solid var(--line);border-radius:10px;background:white;font-size:12px}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:20px}
 .stat-card,.panel{background:white;border:1px solid var(--line);border-radius:15px;box-shadow:var(--shadow)}
@@ -78,12 +89,25 @@ th{background:#fafcfb;color:#849087;font-size:10px;text-transform:uppercase}
 .status-select{padding:7px;border:1px solid var(--line);border-radius:8px;background:white;font-size:11px}
 .notice,.error{padding:0 20px;font-size:12px;font-weight:700}
 .notice{color:var(--green)}
-.error{color:var(--red)}
 .table-empty{text-align:center;padding:28px;color:var(--muted)}
 @media(max-width:1050px){.stats{grid-template-columns:repeat(2,1fr)}.grid-two{grid-template-columns:1fr}}
-@media(max-width:700px){.app{grid-template-columns:1fr}.sidebar{padding:13px;gap:12px}.sidebar-foot,.nav-label{display:none}.nav-links{display:flex;overflow:auto}.nav-links a{white-space:nowrap;padding:9px;font-size:11px}.main{padding:20px 14px}.topbar{align-items:flex-start}.topbar h1{font-size:23px}.date-chip{display:none}.stats{gap:10px}.stat-card{padding:14px}.stat-value{font-size:23px}}
+@media(max-width:700px){
+.app{grid-template-columns:1fr}
+.sidebar{padding:13px;gap:12px}
+.sidebar-foot,.nav-label{display:none}
+.nav-links{display:flex;overflow:auto}
+.nav-links a{white-space:nowrap;padding:9px;font-size:11px}
+.main{padding:20px 14px}
+.topbar{align-items:flex-start;flex-wrap:wrap}
+.topbar h1{font-size:23px}
+.date-chip{display:none}
+.stats{gap:10px}
+.stat-card{padding:14px}
+.stat-value{font-size:23px}
+}
 </style>
 </head>
+
 <body>
 
 <div class="login-screen" id="loginBox">
@@ -91,13 +115,17 @@ th{background:#fafcfb;color:#849087;font-size:10px;text-transform:uppercase}
 <div class="login-brand">Smart<span>Dine.</span></div>
 <h1>Welcome back</h1>
 <p class="muted">Sign in to manage your restaurant.</p>
+
 <form id="loginForm">
 <label class="field-label" for="username">Username</label>
 <input id="username" type="text" autocomplete="username" required>
+
 <label class="field-label" for="password">Password</label>
 <input id="password" type="password" autocomplete="current-password" required>
-<button class="btn btn-primary" id="loginButton">Sign in to dashboard</button>
+
+<button class="btn btn-primary" id="loginButton" type="submit">Sign in to dashboard</button>
 </form>
+
 <p class="error-text" id="loginError"></p>
 <p class="register-note">New restaurant? <a href="register.html">Create an owner account</a></p>
 </section>
@@ -127,8 +155,9 @@ th{background:#fafcfb;color:#849087;font-size:10px;text-transform:uppercase}
 </div>
 <div class="top-actions">
 <span class="date-chip" id="todayLabel"></span>
-<button class="btn btn-soft" onclick="loadOrders()">↻ Refresh</button>
-<button class="btn btn-logout" onclick="logoutOwner()">Logout</button>
+<button class="btn btn-soft" id="refreshButton">↻ Refresh</button>
+<button class="btn btn-soft" id="notificationButton">🔔 Enable Notifications</button>
+<button class="btn btn-logout" id="logoutButton">Logout</button>
 </div>
 </header>
 
@@ -141,7 +170,7 @@ th{background:#fafcfb;color:#849087;font-size:10px;text-transform:uppercase}
 <div class="stat-card">
 <div class="stat-top"><span class="stat-label">Paid Revenue</span><span class="stat-icon">💰</span></div>
 <div class="stat-value" id="totalSales">₹0</div>
-<div class="stat-foot">Confirmed paid orders only</div>
+<div class="stat-foot">Orders marked as paid</div>
 </div>
 <div class="stat-card">
 <div class="stat-top"><span class="stat-label">Pending Orders</span><span class="stat-icon">⏳</span></div>
@@ -164,9 +193,7 @@ th{background:#fafcfb;color:#849087;font-size:10px;text-transform:uppercase}
 <div class="panel">
 <h2>Popular menu items</h2>
 <p class="panel-desc">Top five items by quantity ordered</p>
-<div class="popular-list" id="popularItems">
-<div class="muted">Loading...</div>
-</div>
+<div class="popular-list" id="popularItems"><div class="muted">Loading...</div></div>
 </div>
 </section>
 
@@ -189,11 +216,10 @@ th{background:#fafcfb;color:#849087;font-size:10px;text-transform:uppercase}
 <p class="error" id="error" aria-live="polite"></p>
 <div class="table-wrap">
 <table>
-<thead>
-<tr>
-<th>Order ID</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Order Status</th><th>Payment Status</th>
-</tr>
-</thead>
+<thead><tr>
+<th>Order ID</th><th>Customer</th><th>Items</th><th>Total</th>
+<th>Payment</th><th>Order Status</th><th>Payment Status</th>
+</tr></thead>
 <tbody id="ordersTable">
 <tr><td colspan="7" class="table-empty">Loading orders...</td></tr>
 </tbody>
@@ -205,7 +231,6 @@ th{background:#fafcfb;color:#849087;font-size:10px;text-transform:uppercase}
 </div>
 
 <script>
-// API CONFIGURATION
 const API = "https://smartdine-backend-qxzb.onrender.com/api/";
 const API_URL = API + "orders/";
 
@@ -219,31 +244,73 @@ let csrfToken = "";
 let cachedOrders = [];
 
 document.getElementById("todayLabel").textContent =
-new Intl.DateTimeFormat("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"}).format(new Date());
+new Intl.DateTimeFormat("en-IN", {
+weekday:"short",day:"numeric",month:"short",year:"numeric"
+}).format(new Date());
 
 document.getElementById("orderSearch").addEventListener("input",renderOrdersTable);
 document.getElementById("statusFilter").addEventListener("change",renderOrdersTable);
+document.getElementById("refreshButton").addEventListener("click",loadOrders);
+document.getElementById("logoutButton").addEventListener("click",logoutOwner);
+
+// Enable browser notifications only after the owner clicks the button.
+document.getElementById("notificationButton").addEventListener("click",async()=>{
+const button = document.getElementById("notificationButton");
+
+if(!("Notification" in window)){
+alert("This browser does not support notifications.");
+return;
+}
+
+try{
+const permission = await Notification.requestPermission();
+
+if(permission === "granted"){
+button.textContent = "🔔 Notifications Enabled";
+new Notification("SmartDine",{
+body:"New order notifications are enabled!"
+});
+}else{
+button.textContent = "🔔 Enable Notifications";
+alert("Please allow notifications in your browser settings.");
+}
+}catch(error){
+console.error("Notification permission error:",error);
+alert("Could not enable browser notifications.");
+}
+});
 
 async function getCSRFToken(){
-const response=await fetch(API+"csrf/",{method:"GET",credentials:"include"});
-if(!response.ok)throw new Error("Could not get CSRF token.");
-const data=await response.json();
-csrfToken=data.csrfToken;
-if(!csrfToken)throw new Error("CSRF token not received.");
+const response = await fetch(API + "csrf/",{
+method:"GET",
+credentials:"include"
+});
+if(!response.ok) throw new Error("Could not get CSRF token.");
+const data = await response.json();
+csrfToken = data.csrfToken || "";
+if(!csrfToken) throw new Error("CSRF token not received.");
 }
 
 function secureHeaders(){
-return {"Content-Type":"application/json","X-CSRFToken":csrfToken};
+return {
+"Content-Type":"application/json",
+"X-CSRFToken":csrfToken
+};
 }
 
 async function checkOwner(){
 try{
-const response=await fetch(API+"check-owner/",{credentials:"include"});
-const result=await response.json();
-if(response.ok&&result.authenticated===true)showDashboard();
+const response = await fetch(API + "check-owner/",{
+method:"GET",
+credentials:"include"
+});
+const result = await response.json();
+if(response.ok && result.authenticated === true) showDashboard();
 else showLogin();
 }catch(error){
-document.getElementById("loginError").textContent="Cannot connect to server. Please try again.";
+console.error("Owner check error:",error);
+document.getElementById("loginError").textContent =
+"Cannot connect to server. Please try again.";
 showLogin();
 }
 }
@@ -251,204 +318,218 @@ showLogin();
 function showLogin(){
 document.getElementById("loginBox").classList.remove("hidden");
 document.getElementById("appLayout").classList.add("hidden");
-if(refreshTimer){clearInterval(refreshTimer);refreshTimer=null;}
+if(refreshTimer){
+clearInterval(refreshTimer);
+refreshTimer = null;
+}
 }
 
 function showDashboard(){
 document.getElementById("loginBox").classList.add("hidden");
 document.getElementById("appLayout").classList.remove("hidden");
-document.getElementById("loginError").textContent="";
-knownOrderIds=null;
+knownOrderIds = null;
 loadOrders();
-if(refreshTimer)clearInterval(refreshTimer);
-refreshTimer=setInterval(loadOrders,10000);
+if(refreshTimer) clearInterval(refreshTimer);
+refreshTimer = setInterval(loadOrders,10000);
 }
 
 document.getElementById("loginForm").addEventListener("submit",async event=>{
 event.preventDefault();
-const error=document.getElementById("loginError");
-const button=document.getElementById("loginButton");
-error.textContent="";
-button.disabled=true;
-button.textContent="Signing in...";
+const error = document.getElementById("loginError");
+const button = document.getElementById("loginButton");
+error.textContent = "";
+button.disabled = true;
+button.textContent = "Signing in...";
 
 try{
 await getCSRFToken();
-const response=await fetch(API+"login/",{
+const response = await fetch(API + "login/",{
 method:"POST",
 credentials:"include",
 headers:secureHeaders(),
 body:JSON.stringify({
-username:document.getElementById("username").value,
+username:document.getElementById("username").value.trim(),
 password:document.getElementById("password").value
 })
 });
-const result=await response.json();
-if(!response.ok)throw new Error(result.error||"Login failed.");
-document.getElementById("password").value="";
-showDashboard();
+const result = await response.json();
+if(!response.ok) throw new Error(result.error || "Login failed.");
+
+document.getElementById("password").value = "";
+await checkOwner();
+
+if(document.getElementById("appLayout").classList.contains("hidden")){
+throw new Error("Login completed, but owner session was not detected.");
+}
+error.textContent = "";
 }catch(err){
-error.textContent=err.message;
+error.textContent = err.message;
 }finally{
-button.disabled=false;
-button.textContent="Sign in to dashboard";
+button.disabled = false;
+button.textContent = "Sign in to dashboard";
 }
 });
 
 async function logoutOwner(){
 try{
 await getCSRFToken();
-const response=await fetch(API+"logout/",{
+const response = await fetch(API + "logout/",{
 method:"POST",
 credentials:"include",
 headers:secureHeaders()
 });
-if(!response.ok)throw new Error("Logout failed.");
+if(!response.ok) throw new Error("Logout failed.");
 showLogin();
-document.getElementById("loginError").textContent="You have logged out successfully.";
+document.getElementById("loginError").textContent =
+"You have logged out successfully.";
 }catch(err){
-document.getElementById("error").textContent=err.message;
+document.getElementById("error").textContent = err.message;
 }
 }
 
 async function loadOrders(){
-if(isLoading)return;
-isLoading=true;
-const error=document.getElementById("error");
+if(isLoading) return;
+isLoading = true;
+const error = document.getElementById("error");
 
 try{
-const response=await fetch(API_URL,{credentials:"include"});
-if(response.status===401){showLogin();return;}
-if(!response.ok)throw new Error("Could not load orders. Please refresh.");
+const response = await fetch(API_URL,{
+method:"GET",
+credentials:"include"
+});
 
-const orders=await response.json();
-if(!Array.isArray(orders))throw new Error("Unexpected orders response.");
+if(response.status === 401){
+showLogin();
+return;
+}
+if(!response.ok) throw new Error("Could not load orders. Please refresh.");
 
-const currentIds=orders.map(order=>order.id);
+const orders = await response.json();
+if(!Array.isArray(orders)) throw new Error("Unexpected orders response.");
 
-if(knownOrderIds!==null){
-const fresh=orders.filter(order=>!knownOrderIds.includes(order.id));
+const currentIds = orders.map(order=>order.id);
+
+if(knownOrderIds !== null){
+const fresh = orders.filter(order=>!knownOrderIds.includes(order.id));
+
 if(fresh.length){
-document.getElementById("notice").textContent=
-"New order received: "+fresh.map(order=>"#"+order.id).join(", ");
+document.getElementById("notice").textContent =
+"New order received: " + fresh.map(order=>"#"+order.id).join(", ");
+
+// Send a browser notification for every newly detected order.
+if("Notification" in window && Notification.permission === "granted"){
+fresh.forEach(order=>{
+new Notification("🍽️ New SmartDine Order!",{
+body:`Order #${order.id} from ${order.customer_name || "Customer"}`
+});
+});
+}
 }
 }
 
-knownOrderIds=currentIds;
-cachedOrders=orders;
+knownOrderIds = currentIds;
+cachedOrders = orders;
 updateDashboardStats(orders);
 renderOrdersTable();
-error.textContent="";
+error.textContent = "";
+
 }catch(err){
 console.error(err);
-error.textContent=err.message;
+error.textContent = err.message;
 }finally{
-isLoading=false;
+isLoading = false;
 }
 }
 
 function updateDashboardStats(orders){
-const pending=orders.filter(o=>o.status==="Pending").length;
-const completed=orders.filter(o=>o.status==="Completed").length;
-const paidRevenue=orders
-.filter(o=>o.payment_status==="Paid")
-.reduce((sum,o)=>sum+Number(o.total_amount||0),0);
+const pending = orders.filter(order=>order.status==="Pending").length;
+const completed = orders.filter(order=>order.status==="Completed").length;
+const paidRevenue = orders
+.filter(order=>order.payment_status==="Paid")
+.reduce((sum,order)=>sum+Number(order.total_amount||0),0);
 
-document.getElementById("totalOrders").textContent=orders.length;
-document.getElementById("pendingOrders").textContent=pending;
-document.getElementById("completedOrders").textContent=completed;
-document.getElementById("totalSales").textContent=
-paidRevenue.toLocaleString("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0});
+document.getElementById("totalOrders").textContent = orders.length;
+document.getElementById("pendingOrders").textContent = pending;
+document.getElementById("completedOrders").textContent = completed;
+document.getElementById("totalSales").textContent =
+paidRevenue.toLocaleString("en-IN",{
+style:"currency",currency:"INR",maximumFractionDigits:0
+});
 
 renderOrdersChart(orders);
 renderPopularItems(orders);
 }
 
 function renderOrdersChart(orders){
-const host=document.getElementById("ordersChart");
-host.innerHTML="";
+const host = document.getElementById("ordersChart");
+host.innerHTML = "";
+const days = [];
 
-const days=[];
 for(let i=6;i>=0;i--){
-const d=new Date();
-d.setHours(0,0,0,0);
-d.setDate(d.getDate()-i);
-days.push(d);
+const date = new Date();
+date.setHours(0,0,0,0);
+date.setDate(date.getDate()-i);
+days.push(date);
 }
 
-const counts=days.map(day=>orders.filter(order=>{
-const date=new Date(order.created_at);
-return !Number.isNaN(date.getTime())&&date.toDateString()===day.toDateString();
+const counts = days.map(day=>orders.filter(order=>{
+const date = new Date(order.created_at);
+return !Number.isNaN(date.getTime()) &&
+date.toDateString()===day.toDateString();
 }).length);
 
-const max=Math.max(1,...counts);
-
-if(orders.length===0){
-host.innerHTML='<div class="chart-empty">No order activity yet</div>';
-return;
-}
-
+const max = Math.max(1,...counts);
 days.forEach((day,index)=>{
-const col=document.createElement("div");
-col.className="chart-col";
-
-const track=document.createElement("div");
-track.className="bar-track";
-
-const bar=document.createElement("div");
-bar.className="bar";
-bar.style.height=(counts[index]/max*100)+"%";
-bar.title=counts[index]+" orders";
-
+const col = document.createElement("div");
+col.className = "chart-col";
+const track = document.createElement("div");
+track.className = "bar-track";
+const bar = document.createElement("div");
+bar.className = "bar";
+bar.style.height = (counts[index]/max*100)+"%";
+bar.title = counts[index]+" orders";
 track.appendChild(bar);
-
-const label=document.createElement("span");
-label.className="chart-day";
-label.textContent=new Intl.DateTimeFormat("en-IN",{weekday:"short"}).format(day);
-
+const label = document.createElement("span");
+label.className = "chart-day";
+label.textContent = new Intl.DateTimeFormat("en-IN",{weekday:"short"}).format(day);
 col.append(track,label);
 host.appendChild(col);
 });
 }
 
 function renderPopularItems(orders){
-const host=document.getElementById("popularItems");
-host.innerHTML="";
-const totals={};
+const host = document.getElementById("popularItems");
+host.innerHTML = "";
+const totals = {};
 
-orders.forEach(order=>(order.items||[]).forEach(item=>{
-const name=item.item_name||"Menu item";
-totals[name]=(totals[name]||0)+Number(item.quantity||0);
-}));
+orders.forEach(order=>{
+(order.items||[]).forEach(item=>{
+const name = item.item_name || "Menu item";
+totals[name] = (totals[name]||0)+Number(item.quantity||0);
+});
+});
 
-const top=Object.entries(totals).sort((a,b)=>b[1]-a[1]).slice(0,5);
-
+const top = Object.entries(totals).sort((a,b)=>b[1]-a[1]).slice(0,5);
 if(!top.length){
-host.innerHTML='<div class="muted">Popular items will appear after customer orders.</div>';
+host.innerHTML = '<div class="muted">Popular items will appear after customer orders.</div>';
 return;
 }
 
-const max=top[0][1];
-
+const max = top[0][1];
 top.forEach(([name,count])=>{
-const row=document.createElement("div");
-row.className="popular-row";
-
-const title=document.createElement("span");
-title.className="popular-name";
-title.textContent=name;
-
-const qty=document.createElement("span");
-qty.className="popular-count";
-qty.textContent=count+" sold";
-
-const track=document.createElement("div");
-track.className="popular-track";
-
-const fill=document.createElement("div");
-fill.className="popular-fill";
-fill.style.width=(count/max*100)+"%";
-
+const row = document.createElement("div");
+row.className = "popular-row";
+const title = document.createElement("span");
+title.className = "popular-name";
+title.textContent = name;
+const qty = document.createElement("span");
+qty.className = "popular-count";
+qty.textContent = count+" sold";
+const track = document.createElement("div");
+track.className = "popular-track";
+const fill = document.createElement("div");
+fill.className = "popular-fill";
+fill.style.width = (count/max*100)+"%";
 track.appendChild(fill);
 row.append(title,qty,track);
 host.appendChild(row);
@@ -456,52 +537,49 @@ host.appendChild(row);
 }
 
 function renderOrdersTable(){
-const table=document.getElementById("ordersTable");
-table.innerHTML="";
+const table = document.getElementById("ordersTable");
+table.innerHTML = "";
+const query = document.getElementById("orderSearch").value.trim().toLowerCase();
+const filter = document.getElementById("statusFilter").value;
 
-const query=document.getElementById("orderSearch").value.trim().toLowerCase();
-const filter=document.getElementById("statusFilter").value;
-
-const visible=cachedOrders.filter(order=>{
-const matchesStatus=filter==="all"||order.status===filter;
-const itemText=(order.items||[]).map(item=>item.item_name).join(" ");
-const text=[order.id,order.customer_name,itemText].join(" ").toLowerCase();
-return matchesStatus&&text.includes(query);
+const visible = cachedOrders.filter(order=>{
+const matchesStatus = filter==="all" || order.status===filter;
+const itemText = (order.items||[]).map(item=>item.item_name).join(" ");
+const text = [order.id,order.customer_name,itemText].join(" ").toLowerCase();
+return matchesStatus && text.includes(query);
 });
 
 if(!visible.length){
-table.innerHTML='<tr><td colspan="7" class="table-empty">No matching orders found.</td></tr>';
+table.innerHTML = '<tr><td colspan="7" class="table-empty">No matching orders found.</td></tr>';
 return;
 }
 
 visible.forEach(order=>{
-const row=document.createElement("tr");
+const row = document.createElement("tr");
 
-const add=(value,className="")=>{
-const cell=document.createElement("td");
-cell.textContent=value??"";
-if(className)cell.className=className;
+const add = (value,className="")=>{
+const cell = document.createElement("td");
+cell.textContent = value ?? "";
+if(className) cell.className = className;
 row.appendChild(cell);
 return cell;
 };
 
 add("#"+order.id,"order-id");
 add(order.customer_name,"customer");
-
 add((order.items||[]).map(item=>
 (item.item_name||"Item")+" × "+item.quantity
 ).join(", "));
-
 add("₹"+Number(order.total_amount||0).toFixed(2));
 add(order.payment_method||"—");
 
-const statusCell=add("");
+const statusCell = add("");
 statusCell.appendChild(makeSelect(
 allowedStatuses,order.status,
 value=>updateOrderStatus(order.id,value)
 ));
 
-const paymentCell=add("");
+const paymentCell = add("");
 paymentCell.appendChild(makeSelect(
 allowedPaymentStatuses,order.payment_status,
 value=>updatePaymentStatus(order.id,value)
@@ -512,17 +590,15 @@ table.appendChild(row);
 }
 
 function makeSelect(options,current,onChange){
-const select=document.createElement("select");
-select.className="status-select";
-
+const select = document.createElement("select");
+select.className = "status-select";
 options.forEach(value=>{
-const option=document.createElement("option");
-option.value=value;
-option.textContent=value;
+const option = document.createElement("option");
+option.value = value;
+option.textContent = value;
 select.appendChild(option);
 });
-
-select.value=current;
+select.value = current;
 select.addEventListener("change",()=>onChange(select.value,select));
 return select;
 }
@@ -536,32 +612,30 @@ await updateOrderField(orderId,{payment_status:newStatus},control,"Payment statu
 }
 
 async function updateOrderField(orderId,payload,control,message){
-if(control)control.disabled=true;
-
+if(control) control.disabled = true;
 try{
 await getCSRFToken();
-
-const response=await fetch(API_URL+orderId+"/",{
+const response = await fetch(API_URL+orderId+"/",{
 method:"PATCH",
 credentials:"include",
 headers:secureHeaders(),
 body:JSON.stringify(payload)
 });
+const result = await response.json();
+if(response.status===401){
+showLogin();
+return;
+}
+if(!response.ok) throw new Error(result.error||JSON.stringify(result));
 
-const result=await response.json();
-
-if(response.status===401){showLogin();return;}
-if(!response.ok)throw new Error(result.error||JSON.stringify(result));
-
-document.getElementById("notice").textContent=
+document.getElementById("notice").textContent =
 "Order #"+orderId+" — "+message;
-
 await loadOrders();
 }catch(err){
-document.getElementById("error").textContent=err.message;
+document.getElementById("error").textContent = err.message;
 await loadOrders();
 }finally{
-if(control)control.disabled=false;
+if(control) control.disabled = false;
 }
 }
 

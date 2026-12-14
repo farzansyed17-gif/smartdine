@@ -9,6 +9,7 @@ from django.contrib.auth import (
 )
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.views.decorators.csrf import (
@@ -16,6 +17,8 @@ from django.views.decorators.csrf import (
     csrf_protect,
 )
 from django.views.decorators.http import require_POST, require_GET
+
+from .models import Restaurant
 
 User = get_user_model()
 
@@ -42,27 +45,44 @@ def owner_register(request):
         password = data.get("password", "")
         confirm_password = data.get("confirm_password", "")
 
-        if not username or not email or not password:
+        restaurant_name = data.get("restaurant_name", "").strip()
+        owner_name = data.get("owner_name", "").strip()
+        phone_number = data.get("phone_number", "").strip()
+        address = data.get("address", "").strip()
+        description = data.get("description", "").strip()
+
+        required_fields = [
+            username,
+            email,
+            password,
+            confirm_password,
+            restaurant_name,
+            owner_name,
+            phone_number,
+            address,
+        ]
+
+        if not all(required_fields):
             return JsonResponse(
-                {"error": "All fields are required"},
+                {"error": "Please fill in all required fields."},
                 status=400
             )
 
         if password != confirm_password:
             return JsonResponse(
-                {"error": "Passwords do not match"},
+                {"error": "Passwords do not match."},
                 status=400
             )
 
-        if User.objects.filter(username=username).exists():
+        if User.objects.filter(username__iexact=username).exists():
             return JsonResponse(
-                {"error": "Username already exists"},
+                {"error": "Username already exists."},
                 status=400
             )
 
-        if User.objects.filter(email=email).exists():
+        if User.objects.filter(email__iexact=email).exists():
             return JsonResponse(
-                {"error": "Email already registered"},
+                {"error": "Email already registered."},
                 status=400
             )
 
@@ -74,21 +94,35 @@ def owner_register(request):
                 status=400
             )
 
-        User.objects.create_user(
-            username=username,
-            email=email,
-            password=password,
-            is_staff=True
-        )
+        with transaction.atomic():
+            owner = User.objects.create_user(
+                username=username,
+                email=email,
+                password=password,
+                is_staff=True
+            )
+
+            restaurant = Restaurant.objects.create(
+                owner=owner,
+                restaurant_name=restaurant_name,
+                owner_name=owner_name,
+                phone_number=phone_number,
+                address=address,
+                description=description
+            )
 
         return JsonResponse(
-            {"message": "Owner account created successfully"},
+            {
+                "message": "Owner account and restaurant created successfully.",
+                "restaurant_id": restaurant.id,
+                "restaurant_name": restaurant.restaurant_name,
+            },
             status=201
         )
 
     except (json.JSONDecodeError, TypeError):
         return JsonResponse(
-            {"error": "Invalid request"},
+            {"error": "Invalid request."},
             status=400
         )
 
@@ -105,7 +139,7 @@ def owner_login(request):
 
         if not username or not password:
             return JsonResponse(
-                {"error": "Username and password required"},
+                {"error": "Username and password required."},
                 status=400
             )
 
@@ -119,17 +153,17 @@ def owner_login(request):
             login(request, user)
 
             return JsonResponse({
-                "message": "Login successful"
+                "message": "Login successful."
             })
 
         return JsonResponse(
-            {"error": "Invalid owner credentials"},
+            {"error": "Invalid owner credentials."},
             status=401
         )
 
     except (json.JSONDecodeError, TypeError):
         return JsonResponse(
-            {"error": "Invalid request"},
+            {"error": "Invalid request."},
             status=400
         )
 
@@ -141,7 +175,7 @@ def owner_logout(request):
     logout(request)
 
     return JsonResponse({
-        "message": "Logged out successfully"
+        "message": "Logged out successfully."
     })
 
 

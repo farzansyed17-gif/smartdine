@@ -1,51 +1,96 @@
 
-from rest_framework.decorators import api_view, parser_classes
-from rest_framework.response import Response
-from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
+from decimal import Decimal
 
-from .models import Order, Restaurant, MenuCategory, MenuItem
+from django.db import transaction
+from django.db.models import Sum, Count
+from django.db.models.functions import TruncDate
+from django.http import JsonResponse
+from django.utils import timezone
+from django.utils.dateparse import parse_date
+from django.views.decorators.http import require_GET
+
+from rest_framework.decorators import api_view, parser_classes
+from rest_framework.parsers import (
+    MultiPartParser,
+    FormParser,
+    JSONParser,
+)
+from rest_framework.response import Response
+
+from .models import (
+    Order,
+    OrderItem,
+    Restaurant,
+    MenuCategory,
+    MenuItem,
+)
+
 from .serializers import (
     OrderSerializer,
     RestaurantSerializer,
     MenuCategorySerializer,
-    MenuItemSerializer
+    MenuItemSerializer,
 )
 
 
+# --------------------------------------------------
+# HELPER: OWNER RESTAURANT
+# --------------------------------------------------
+
+def get_owner_restaurant(request):
+    user = request.user
+
+    if (
+        not user.is_authenticated
+        or not user.is_staff
+        or not user.is_active
+    ):
+        return None
+
+    return Restaurant.objects.filter(
+        owner=user
+    ).first()
+
+
+# --------------------------------------------------
 # ORDER MANAGEMENT
+# --------------------------------------------------
 
 @api_view(['GET', 'POST'])
 def order_list(request):
 
-    # OWNER: View restaurant orders
+    # OWNER: VIEW ORDERS
     if request.method == 'GET':
 
-        if not request.user.is_authenticated or not request.user.is_staff:
-            return Response(
-                {"error": "Owner login required"},
-                status=401
-            )
-
-        restaurant = Restaurant.objects.filter(
-            owner=request.user
-        ).first()
+        restaurant = get_owner_restaurant(request)
 
         if restaurant is None:
             return Response(
-                {"error": "Restaurant profile not found"},
-                status=404
+                {"error": "Owner login or restaurant profile required"},
+                status=401
             )
 
-        orders = Order.objects.filter(
-            restaurant=restaurant
-        ).order_by('-created_at')
+        orders = (
+            Order.objects
+            .filter(restaurant=restaurant)
+            .prefetch_related('items')
+            .order_by('-created_at')
+        )
 
         return Response(
             OrderSerializer(orders, many=True).data
         )
 
-    # CUSTOMER: Place order
+    # CUSTOMER: PLACE ORDER
+
     restaurant_id = request.data.get('restaurant_id')
+
+    customer_name = str(
+        request.data.get('customer_name', '')
+    ).strip()
+
+    payment_method = request.data.get('payment_method')
+    submitted_items = request.data.get('items')
 
     if not restaurant_id:
         return Response(
@@ -53,51 +98,157 @@ def order_list(request):
             status=400
         )
 
-    restaurant = Restaurant.objects.filter(
-        id=restaurant_id
-    ).first()
+    if not customer_name or len(customer_name) > 100:
+        return Response(
+            {"error": "Enter a valid customer name"},
+            status=400
+        )
 
-    if restaurant is None:
+    if payment_method not in ['Cash', 'UPI', 'Card']:
+        return Response(
+            {"error": "Invalid payment method"},
+            status=400
+        )
+
+    if not isinstance(submitted_items, list) or not submitted_items:
+        return Response(
+            {"error": "Your cart is empty"},
+            status=400
+        )
+
+    try:
+        restaurant = Restaurant.objects.get(
+            id=restaurant_id
+        )
+    except (
+        Restaurant.DoesNotExist,
+        ValueError,
+        TypeError,
+    ):
         return Response(
             {"error": "Restaurant not found"},
             status=404
         )
 
-    serializer = OrderSerializer(data=request.data)
+    # VALIDATE QUANTITIES
 
-    if serializer.is_valid():
-        serializer.save(restaurant=restaurant)
+    quantities = {}
 
+    try:
+        for submitted_item in submitted_items:
+
+            if not isinstance(submitted_item, dict):
+                raise ValueError
+
+            item_id = int(
+                submitted_item.get('menu_item_id')
+            )
+
+            quantity = int(
+                submitted_item.get('quantity')
+            )
+
+            if (
+                item_id <= 0
+                or quantity <= 0
+                or quantity > 50
+            ):
+                raise ValueError
+
+            quantities[item_id] = (
+                quantities.get(item_id, 0) + quantity
+            )
+
+            if quantities[item_id] > 50:
+                raise ValueError
+
+    except (ValueError, TypeError, AttributeError):
         return Response(
-            serializer.data,
-            status=201
+            {"error": "Invalid menu item or quantity"},
+            status=400
         )
 
+    # FETCH REAL MENU ITEMS AND PRICES
+
+    menu_items = MenuItem.objects.filter(
+        restaurant=restaurant,
+        is_available=True,
+        id__in=quantities.keys()
+    )
+
+    menu_item_map = {
+        item.id: item for item in menu_items
+    }
+
+    if len(menu_item_map) != len(quantities):
+        return Response(
+            {"error": "One or more menu items are unavailable"},
+            status=400
+        )
+
+    calculated_total = Decimal('0.00')
+    order_items = []
+
+    for item_id, quantity in quantities.items():
+
+        menu_item = menu_item_map[item_id]
+        actual_price = menu_item.price
+
+        calculated_total += actual_price * quantity
+
+        order_items.append(
+            OrderItem(
+                item_name=menu_item.name,
+                quantity=quantity,
+                price=actual_price
+            )
+        )
+
+    # CREATE ORDER AND ITEMS ATOMICALLY
+
+    try:
+        with transaction.atomic():
+
+            order = Order.objects.create(
+                restaurant=restaurant,
+                customer_name=customer_name,
+                payment_method=payment_method,
+                total_amount=calculated_total,
+                payment_status='Unpaid'
+            )
+
+            for item in order_items:
+                item.order = order
+
+            OrderItem.objects.bulk_create(order_items)
+
+    except Exception:
+        return Response(
+            {"error": "Unable to place order. Please try again."},
+            status=500
+        )
+
+    order.refresh_from_db()
+
     return Response(
-        serializer.errors,
-        status=400
+        OrderSerializer(order).data,
+        status=201
     )
 
 
-# UPDATE ORDER STATUS
+# --------------------------------------------------
+# UPDATE ORDER
+# --------------------------------------------------
 
 @api_view(['PATCH'])
 def update_order(request, order_id):
 
-    if not request.user.is_authenticated or not request.user.is_staff:
-        return Response(
-            {"error": "Owner login required"},
-            status=401
-        )
-
-    restaurant = Restaurant.objects.filter(
-        owner=request.user
-    ).first()
+    restaurant = get_owner_restaurant(request)
 
     if restaurant is None:
         return Response(
-            {"error": "Restaurant profile not found"},
-            status=404
+            {"error": "Owner login required"},
+            status=401
         )
 
     try:
@@ -115,6 +266,7 @@ def update_order(request, order_id):
     new_payment_status = request.data.get('payment_status')
 
     if new_status is not None:
+
         if new_status not in [
             'Pending',
             'Preparing',
@@ -129,7 +281,11 @@ def update_order(request, order_id):
         order.status = new_status
 
     if new_payment_status is not None:
-        if new_payment_status not in ['Unpaid', 'Paid']:
+
+        if new_payment_status not in [
+            'Unpaid',
+            'Paid'
+        ]:
             return Response(
                 {"error": "Invalid payment status"},
                 status=400
@@ -139,16 +295,28 @@ def update_order(request, order_id):
 
     order.save()
 
-    return Response(OrderSerializer(order).data)
+    return Response(
+        OrderSerializer(order).data
+    )
 
 
+# --------------------------------------------------
 # RESTAURANT PROFILE
+# --------------------------------------------------
 
 @api_view(['GET', 'POST', 'PATCH'])
-@parser_classes([MultiPartParser, FormParser, JSONParser])
+@parser_classes([
+    MultiPartParser,
+    FormParser,
+    JSONParser,
+])
 def restaurant_profile(request):
 
-    if not request.user.is_authenticated or not request.user.is_staff:
+    if (
+        not request.user.is_authenticated
+        or not request.user.is_staff
+        or not request.user.is_active
+    ):
         return Response(
             {"error": "Owner login required"},
             status=401
@@ -220,25 +388,19 @@ def restaurant_profile(request):
     )
 
 
+# --------------------------------------------------
 # MENU CATEGORY MANAGEMENT
+# --------------------------------------------------
 
 @api_view(['GET', 'POST'])
 def category_list(request):
 
-    if not request.user.is_authenticated or not request.user.is_staff:
-        return Response(
-            {"error": "Owner login required"},
-            status=401
-        )
-
-    restaurant = Restaurant.objects.filter(
-        owner=request.user
-    ).first()
+    restaurant = get_owner_restaurant(request)
 
     if restaurant is None:
         return Response(
-            {"error": "Create restaurant profile first"},
-            status=404
+            {"error": "Owner login or restaurant profile required"},
+            status=401
         )
 
     if request.method == 'GET':
@@ -272,26 +434,24 @@ def category_list(request):
     )
 
 
+# --------------------------------------------------
 # MENU ITEM MANAGEMENT
+# --------------------------------------------------
 
 @api_view(['GET', 'POST'])
-@parser_classes([MultiPartParser, FormParser, JSONParser])
+@parser_classes([
+    MultiPartParser,
+    FormParser,
+    JSONParser,
+])
 def menu_item_list(request):
 
-    if not request.user.is_authenticated or not request.user.is_staff:
-        return Response(
-            {"error": "Owner login required"},
-            status=401
-        )
-
-    restaurant = Restaurant.objects.filter(
-        owner=request.user
-    ).first()
+    restaurant = get_owner_restaurant(request)
 
     if restaurant is None:
         return Response(
-            {"error": "Create restaurant profile first"},
-            status=404
+            {"error": "Owner login or restaurant profile required"},
+            status=401
         )
 
     if request.method == 'GET':
@@ -301,7 +461,10 @@ def menu_item_list(request):
         )
 
         return Response(
-            MenuItemSerializer(items, many=True).data
+            MenuItemSerializer(
+                items,
+                many=True
+            ).data
         )
 
     serializer = MenuItemSerializer(
@@ -312,7 +475,10 @@ def menu_item_list(request):
 
         category = serializer.validated_data.get('category')
 
-        if category and category.restaurant_id != restaurant.id:
+        if (
+            category
+            and category.restaurant_id != restaurant.id
+        ):
             return Response(
                 {"error": "Invalid category"},
                 status=400
@@ -331,26 +497,24 @@ def menu_item_list(request):
     )
 
 
+# --------------------------------------------------
 # UPDATE OR DELETE MENU ITEM
+# --------------------------------------------------
 
 @api_view(['PATCH', 'DELETE'])
-@parser_classes([MultiPartParser, FormParser, JSONParser])
+@parser_classes([
+    MultiPartParser,
+    FormParser,
+    JSONParser,
+])
 def menu_item_detail(request, item_id):
 
-    if not request.user.is_authenticated or not request.user.is_staff:
-        return Response(
-            {"error": "Owner login required"},
-            status=401
-        )
-
-    restaurant = Restaurant.objects.filter(
-        owner=request.user
-    ).first()
+    restaurant = get_owner_restaurant(request)
 
     if restaurant is None:
         return Response(
-            {"error": "Restaurant profile not found"},
-            status=404
+            {"error": "Owner login or restaurant profile required"},
+            status=401
         )
 
     try:
@@ -365,6 +529,7 @@ def menu_item_detail(request, item_id):
         )
 
     if request.method == 'DELETE':
+
         item.delete()
 
         return Response({
@@ -384,7 +549,10 @@ def menu_item_detail(request, item_id):
             item.category
         )
 
-        if category and category.restaurant_id != restaurant.id:
+        if (
+            category
+            and category.restaurant_id != restaurant.id
+        ):
             return Response(
                 {"error": "Invalid category"},
                 status=400
@@ -402,7 +570,9 @@ def menu_item_detail(request, item_id):
     )
 
 
+# --------------------------------------------------
 # PUBLIC RESTAURANT MENU
+# --------------------------------------------------
 
 @api_view(['GET'])
 def public_menu(request, restaurant_id):
@@ -431,7 +601,7 @@ def public_menu(request, restaurant_id):
             "id": restaurant.id,
             "name": restaurant.restaurant_name,
             "description": restaurant.description,
-            "address": restaurant.address
+            "address": restaurant.address,
         },
         "categories": MenuCategorySerializer(
             categories,
@@ -440,22 +610,30 @@ def public_menu(request, restaurant_id):
         "items": MenuItemSerializer(
             items,
             many=True
-        ).data
+        ).data,
     })
 
-from django.http import JsonResponse
-from django.views.decorators.http import require_GET
-from .models import Order
 
+# --------------------------------------------------
+# CUSTOMER ORDER TRACKING
+# --------------------------------------------------
 
 @require_GET
 def track_order(request):
-    order_id = request.GET.get("order_id", "").strip()
-    customer_name = request.GET.get("customer_name", "").strip()
+
+    order_id = request.GET.get(
+        'order_id', ''
+    ).strip()
+
+    customer_name = request.GET.get(
+        'customer_name', ''
+    ).strip()
 
     if not order_id or not customer_name:
         return JsonResponse(
-            {"error": "Order ID and customer name are required."},
+            {
+                "error": "Order ID and customer name are required."
+            },
             status=400
         )
 
@@ -464,9 +642,16 @@ def track_order(request):
             id=order_id,
             customer_name__iexact=customer_name
         )
-    except (Order.DoesNotExist, ValueError, TypeError):
+
+    except (
+        Order.DoesNotExist,
+        ValueError,
+        TypeError,
+    ):
         return JsonResponse(
-            {"error": "Order not found. Please check your details."},
+            {
+                "error": "Order not found. Please check your details."
+            },
             status=404
         )
 
@@ -474,107 +659,158 @@ def track_order(request):
         "order_id": order.id,
         "customer_name": order.customer_name,
         "status": order.status,
-        "payment_status": order.payment_status
+        "payment_status": order.payment_status,
     })
 
-from django.http import JsonResponse
-from django.views.decorators.http import require_GET
-from .models import Order
+
+# --------------------------------------------------
+# RESTAURANT ANALYTICS
+# --------------------------------------------------
+
+@api_view(['GET'])
+def restaurant_analytics(request):
+
+    restaurant = get_owner_restaurant(request)
+
+    if restaurant is None:
+        return Response(
+            {"error": "Owner login or restaurant profile required"},
+            status=401
+        )
+
+    orders = Order.objects.filter(
+        restaurant=restaurant
+    )
+
+    total_orders = orders.count()
+
+    paid_revenue = orders.filter(
+        payment_status='Paid'
+    ).aggregate(
+        total=Sum('total_amount')
+    )['total'] or Decimal('0.00')
+
+    pending_orders = orders.filter(
+        status='Pending'
+    ).count()
+
+    completed_orders = orders.filter(
+        status='Completed'
+    ).count()
+
+    popular_items = (
+        OrderItem.objects
+        .filter(order__restaurant=restaurant)
+        .values('item_name')
+        .annotate(
+            total_quantity=Sum('quantity')
+        )
+        .order_by('-total_quantity')[:5]
+    )
+
+    return Response({
+        "total_orders": total_orders,
+        "total_revenue": str(paid_revenue),
+        "pending_orders": pending_orders,
+        "completed_orders": completed_orders,
+        "popular_items": list(popular_items),
+    })
 
 
-@require_GET
-def track_order(request):
-    order_id = request.GET.get("order_id", "").strip()
-    customer_name = request.GET.get("customer_name", "").strip()
+# --------------------------------------------------
+# DATE-WISE REVENUE REPORT
+# --------------------------------------------------
 
-    if not order_id or not customer_name:
-        return JsonResponse(
-            {"error": "Order ID and customer name are required."},
+@api_view(['GET'])
+def revenue_report(request):
+
+    restaurant = get_owner_restaurant(request)
+
+    if restaurant is None:
+        return Response(
+            {"error": "Owner login or restaurant profile required"},
+            status=401
+        )
+
+    start_date_text = request.query_params.get(
+        'start_date'
+    )
+
+    end_date_text = request.query_params.get(
+        'end_date'
+    )
+
+    if not start_date_text or not end_date_text:
+        return Response(
+            {"error": "Start date and end date are required"},
             status=400
         )
 
-    try:
-        order = Order.objects.get(
-            id=order_id,
-            customer_name__iexact=customer_name
-        )
-    except (Order.DoesNotExist, ValueError, TypeError):
-        return JsonResponse(
-            {"error": "Order not found. Please check your details."},
-            status=404
-        )
+    start_date = parse_date(start_date_text)
+    end_date = parse_date(end_date_text)
 
-    return JsonResponse({
-        "order_id": order.id,
-        "customer_name": order.customer_name,
-        "status": order.status,
-        "payment_status": order.payment_status
-    })
-
-from django.http import JsonResponse
-from django.views.decorators.http import require_GET
-from .models import Order
-
-
-@require_GET
-def track_order(request):
-    order_id = request.GET.get("order_id", "").strip()
-    customer_name = request.GET.get("customer_name", "").strip()
-
-    if not order_id or not customer_name:
-        return JsonResponse(
-            {"error": "Order ID and customer name are required."},
+    if start_date is None or end_date is None:
+        return Response(
+            {"error": "Invalid date format. Use YYYY-MM-DD"},
             status=400
         )
 
-    try:
-        order = Order.objects.get(
-            id=order_id,
-            customer_name__iexact=customer_name
-        )
-    except (Order.DoesNotExist, ValueError, TypeError):
-        return JsonResponse(
-            {"error": "Order not found. Please check your details."},
-            status=404
-        )
-
-    return JsonResponse({
-        "order_id": order.id,
-        "customer_name": order.customer_name,
-        "status": order.status,
-        "payment_status": order.payment_status
-    })
-
-from django.http import JsonResponse
-from django.views.decorators.http import require_GET
-from .models import Order
-
-
-@require_GET
-def track_order(request):
-    order_id = request.GET.get("order_id", "").strip()
-    customer_name = request.GET.get("customer_name", "").strip()
-
-    if not order_id or not customer_name:
-        return JsonResponse(
-            {"error": "Order ID and customer name are required."},
+    if start_date > end_date:
+        return Response(
+            {"error": "Start date cannot be after end date"},
             status=400
         )
 
-    try:
-        order = Order.objects.get(
-            id=order_id,
-            customer_name__iexact=customer_name
+    orders = Order.objects.filter(
+        restaurant=restaurant,
+        created_at__date__range=(
+            start_date,
+            end_date
         )
-    except (Order.DoesNotExist, ValueError, TypeError):
-        return JsonResponse(
-            {"error": "Order not found. Please check your details."},
-            status=404
-        )
+    )
 
-    return JsonResponse({
-        "order_id": order.id,
-        "customer_name": order.customer_name,
-        "status": order.status,
-        "payment_status": order.payment_status
+    total_orders = orders.count()
+
+    paid_orders = orders.filter(
+        payment_status='Paid'
+    )
+
+    paid_orders_count = paid_orders.count()
+
+    paid_revenue = paid_orders.aggregate(
+        total=Sum('total_amount')
+    )['total'] or Decimal('0.00')
+
+    daily_report = (
+        paid_orders
+        .annotate(
+            report_date=TruncDate(
+                'created_at',
+                tzinfo=timezone.get_current_timezone()
+            )
+        )
+        .values('report_date')
+        .annotate(
+            revenue=Sum('total_amount'),
+            paid_orders=Count('id')
+        )
+        .order_by('report_date')
+    )
+
+    daily_data = [
+        {
+            "date": row['report_date'].isoformat(),
+            "revenue": str(row['revenue']),
+            "paid_orders": row['paid_orders'],
+        }
+        for row in daily_report
+    ]
+
+    return Response({
+        "start_date": start_date.isoformat(),
+        "end_date": end_date.isoformat(),
+        "total_orders": total_orders,
+        "paid_orders": paid_orders_count,
+        "total_revenue": str(paid_revenue),
+        "daily_report": daily_data,
     })

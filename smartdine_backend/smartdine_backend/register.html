@@ -7,9 +7,7 @@
     <title>SmartDine - Owner Registration</title>
 
     <style>
-        * {
-            box-sizing: border-box;
-        }
+        * { box-sizing: border-box; }
 
         body {
             margin: 0;
@@ -23,7 +21,7 @@
 
         .container {
             width: 100%;
-            max-width: 420px;
+            max-width: 460px;
             padding: 30px;
             background: white;
             border-radius: 14px;
@@ -49,16 +47,22 @@
             font-size: 14px;
         }
 
-        input {
+        input, textarea {
             width: 100%;
             padding: 13px;
             margin-top: 7px;
             border: 1px solid #ccc;
             border-radius: 7px;
             font-size: 15px;
+            font-family: Arial, sans-serif;
         }
 
-        input:focus {
+        textarea {
+            min-height: 85px;
+            resize: vertical;
+        }
+
+        input:focus, textarea:focus {
             outline: 2px solid #ffb27f;
             border-color: #ff6600;
         }
@@ -99,54 +103,70 @@
             font-size: 12px;
             color: #777;
         }
+
+        .section-title {
+            margin-top: 25px;
+            font-weight: bold;
+            color: #333;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 8px;
+        }
     </style>
 </head>
 
 <body>
-
     <div class="container">
 
         <h2>SmartDine</h2>
-        <p>Create your restaurant owner account.</p>
+        <p>Create your owner account and register your restaurant.</p>
 
         <form id="registerForm">
 
-            <label for="username">Username</label>
-            <input
-                id="username"
-                type="text"
-                placeholder="Enter username"
-                maxlength="150"
-                autocomplete="username"
-                required
-            >
+            <div class="section-title">Owner Account</div>
 
-            <label for="email">Email</label>
-            <input
-                id="email"
-                type="email"
-                placeholder="Enter email address"
-                autocomplete="email"
-                required
-            >
+            <label for="username">Username *</label>
+            <input id="username" type="text"
+                   placeholder="Enter username"
+                   maxlength="150" autocomplete="username" required>
 
-            <label for="password">Password</label>
-            <input
-                id="password"
-                type="password"
-                placeholder="Create password"
-                autocomplete="new-password"
-                required
-            >
+            <label for="email">Email *</label>
+            <input id="email" type="email"
+                   placeholder="Enter email address"
+                   autocomplete="email" required>
 
-            <label for="confirmPassword">Confirm Password</label>
-            <input
-                id="confirmPassword"
-                type="password"
-                placeholder="Enter password again"
-                autocomplete="new-password"
-                required
-            >
+            <label for="password">Password *</label>
+            <input id="password" type="password"
+                   placeholder="Create password"
+                   autocomplete="new-password" required>
+
+            <label for="confirmPassword">Confirm Password *</label>
+            <input id="confirmPassword" type="password"
+                   placeholder="Enter password again"
+                   autocomplete="new-password" required>
+
+            <div class="section-title">Restaurant Details</div>
+
+            <label for="restaurantName">Restaurant Name *</label>
+            <input id="restaurantName" type="text"
+                   placeholder="Enter restaurant name" required>
+
+            <label for="ownerName">Owner Name *</label>
+            <input id="ownerName" type="text"
+                   placeholder="Enter owner name" required>
+
+            <label for="phoneNumber">Phone Number *</label>
+            <input id="phoneNumber" type="tel"
+                   placeholder="Enter phone number"
+                   maxlength="15" required>
+
+            <label for="address">Restaurant Address *</label>
+            <textarea id="address"
+                      placeholder="Enter complete restaurant address"
+                      required></textarea>
+
+            <label for="description">Restaurant Description</label>
+            <textarea id="description"
+                      placeholder="Tell customers about your restaurant"></textarea>
 
             <button type="submit" id="registerButton">
                 Create Account
@@ -160,9 +180,7 @@
             Use a strong password that you have not used elsewhere.
         </p>
 
-        <a href="dashboard.html">
-            Already registered? Login
-        </a>
+        <a href="dashboard.html">Already registered? Login</a>
 
     </div>
 
@@ -181,21 +199,22 @@
         form.addEventListener("submit", async function(event) {
             event.preventDefault();
 
-            const username = document.getElementById("username")
-                .value.trim();
-
-            const email = document.getElementById("email")
-                .value.trim();
-
+            const username = document.getElementById("username").value.trim();
+            const email = document.getElementById("email").value.trim();
             const password = document.getElementById("password").value;
-
             const confirmPassword =
                 document.getElementById("confirmPassword").value;
 
-            if (!username || !email || !password || !confirmPassword) {
-                showMessage("Please fill in all fields.");
-                return;
-            }
+            const restaurantName =
+                document.getElementById("restaurantName").value.trim();
+            const ownerName =
+                document.getElementById("ownerName").value.trim();
+            const phoneNumber =
+                document.getElementById("phoneNumber").value.trim();
+            const address =
+                document.getElementById("address").value.trim();
+            const description =
+                document.getElementById("description").value.trim();
 
             if (password !== confirmPassword) {
                 showMessage("Passwords do not match.");
@@ -207,16 +226,33 @@
             showMessage("Please wait...");
 
             try {
+                const csrfResponse = await fetch(API + "csrf/", {
+                    credentials: "include"
+                });
+
+                if (!csrfResponse.ok) {
+                    throw new Error("Unable to get security token.");
+                }
+
+                const csrfData = await csrfResponse.json();
+
                 const response = await fetch(API + "register/", {
                     method: "POST",
+                    credentials: "include",
                     headers: {
-                        "Content-Type": "application/json"
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": csrfData.csrfToken
                     },
                     body: JSON.stringify({
                         username: username,
                         email: email,
                         password: password,
-                        confirm_password: confirmPassword
+                        confirm_password: confirmPassword,
+                        restaurant_name: restaurantName,
+                        owner_name: ownerName,
+                        phone_number: phoneNumber,
+                        address: address,
+                        description: description
                     })
                 });
 
@@ -235,22 +271,21 @@
                 }
 
                 showMessage(
-                    "Account created successfully! Redirecting to login...",
+                    "Registration successful! Restaurant ID: " +
+                    data.restaurant_id + ". Redirecting to login...",
                     true
                 );
 
                 form.reset();
 
                 setTimeout(function() {
-                    window.location.href = "dashboard.html";
-                }, 1500);
+                   window.location.href = "/dashboard.html";
+                }, 2500);
 
             } catch (error) {
                 console.error("Registration error:", error);
-
-                showMessage(
-                    "Unable to connect to server. Check your internet connection and try again."
-                );
+                showMessage(error.message ||
+                    "Unable to connect to server. Please try again.");
 
             } finally {
                 button.disabled = false;
@@ -258,6 +293,5 @@
             }
         });
     </script>
-
 </body>
 </html>

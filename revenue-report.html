@@ -1,0 +1,327 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartDine | Revenue Report</title>
+
+<style>
+:root {
+    --green: #16794b;
+    --green-dark: #105b39;
+    --ink: #17231d;
+    --muted: #78857e;
+    --line: #e8eee9;
+    --bg: #f5f8f6;
+    --red: #c2413b;
+    --shadow: 0 10px 30px rgba(20,55,35,.055);
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: Arial, sans-serif;
+}
+button, input { font: inherit; }
+button { cursor: pointer; }
+
+.container {
+    max-width: 1150px;
+    margin: auto;
+    padding: 30px 20px;
+}
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    flex-wrap: wrap;
+    margin-bottom: 28px;
+}
+.brand { font-size: 25px; font-weight: 850; }
+.brand span { color: #78d6a0; }
+.header p { color: var(--muted); font-size: 13px; }
+.btn {
+    border: 0;
+    border-radius: 9px;
+    padding: 11px 15px;
+    font-weight: 700;
+    text-decoration: none;
+    display: inline-block;
+}
+.btn-primary { background: var(--green); color: white; }
+.btn-soft { background: #eaf5ee; color: var(--green-dark); }
+
+.filter-panel, .card, .table-panel {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    box-shadow: var(--shadow);
+}
+.filter-panel {
+    padding: 20px;
+    display: flex;
+    gap: 15px;
+    align-items: end;
+    flex-wrap: wrap;
+    margin-bottom: 22px;
+}
+.field { display: grid; gap: 7px; }
+.field label { font-size: 12px; font-weight: 700; }
+.field input {
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+.stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 22px;
+}
+.card { padding: 21px; }
+.card-label { color: var(--muted); font-size: 13px; }
+.card-value { font-size: 29px; font-weight: 850; margin-top: 13px; }
+.table-panel { padding: 20px; overflow: hidden; }
+.table-panel h2 { font-size: 16px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; min-width: 500px; }
+th, td {
+    text-align: left;
+    padding: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+}
+th {
+    background: #fafcfb;
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+}
+.message { margin: 14px 0; font-size: 13px; }
+.error { color: var(--red); }
+.success { color: var(--green); }
+
+@media(max-width:700px) {
+    .stats { grid-template-columns: 1fr; }
+    .container { padding: 20px 13px; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<header class="header">
+    <div>
+        <div class="brand">Smart<span>Dine.</span></div>
+        <p>Restaurant Revenue Report</p>
+    </div>
+    <a class="btn btn-soft" href="dashboard.html">← Dashboard</a>
+</header>
+
+<section class="filter-panel">
+    <div class="field">
+        <label for="startDate">Start Date</label>
+        <input type="date" id="startDate">
+    </div>
+
+    <div class="field">
+        <label for="endDate">End Date</label>
+        <input type="date" id="endDate">
+    </div>
+
+    <button class="btn btn-primary" id="filterButton">
+        Generate Report
+    </button>
+</section>
+
+<p class="message" id="message"></p>
+
+<section class="stats">
+    <div class="card">
+        <div class="card-label">Total Orders</div>
+        <div class="card-value" id="totalOrders">0</div>
+    </div>
+
+    <div class="card">
+        <div class="card-label">Paid Orders</div>
+        <div class="card-value" id="paidOrders">0</div>
+    </div>
+
+    <div class="card">
+        <div class="card-label">Total Revenue</div>
+        <div class="card-value" id="totalRevenue">₹0</div>
+    </div>
+</section>
+
+<section class="table-panel">
+    <h2>Daily Revenue Details</h2>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Paid Orders</th>
+                    <th>Revenue</th>
+                </tr>
+            </thead>
+            <tbody id="reportTable">
+                <tr>
+                    <td colspan="3">Generate a report to see data.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+</div>
+
+<script>
+const API_URL =
+"https://smartdine-backend-qxzb.onrender.com/api/revenue-report/";
+
+const message = document.getElementById("message");
+const filterButton = document.getElementById("filterButton");
+
+const today = new Date();
+const endDate = today.toISOString().split("T")[0];
+
+const start = new Date(today);
+start.setDate(start.getDate() - 13);
+const startDate = start.toISOString().split("T")[0];
+
+document.getElementById("startDate").value = startDate;
+document.getElementById("endDate").value = endDate;
+
+async function checkOwner() {
+    try {
+        const response = await fetch(
+            "https://smartdine-backend-qxzb.onrender.com/api/check-owner/",
+            { credentials: "include" }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || result.authenticated !== true) {
+            message.textContent =
+                "Please login through the SmartDine dashboard first.";
+            message.className = "message error";
+            filterButton.disabled = true;
+            return false;
+        }
+
+        return true;
+    } catch (error) {
+        message.textContent = "Could not connect to server.";
+        message.className = "message error";
+        filterButton.disabled = true;
+        return false;
+    }
+}
+
+async function generateReport() {
+    const start = document.getElementById("startDate").value;
+    const end = document.getElementById("endDate").value;
+
+    if (!start || !end) {
+        message.textContent = "Please select both dates.";
+        message.className = "message error";
+        return;
+    }
+
+    if (start > end) {
+        message.textContent = "Start date cannot be after end date.";
+        message.className = "message error";
+        return;
+    }
+
+    filterButton.disabled = true;
+    filterButton.textContent = "Loading...";
+    message.textContent = "Loading revenue report...";
+    message.className = "message";
+
+    try {
+        const response = await fetch(
+            API_URL +
+            "?start_date=" + encodeURIComponent(start) +
+            "&end_date=" + encodeURIComponent(end),
+            { credentials: "include" }
+        );
+
+        const data = await response.json();
+
+        if (response.status === 401 || response.status === 403) {
+            throw new Error("Please login again to view this report.");
+        }
+
+        if (!response.ok) {
+            throw new Error(data.error || "Could not generate report.");
+        }
+
+        document.getElementById("totalOrders").textContent =
+            data.total_orders ?? 0;
+
+        document.getElementById("paidOrders").textContent =
+            data.paid_orders ?? 0;
+
+        document.getElementById("totalRevenue").textContent =
+            Number(data.total_revenue || 0).toLocaleString("en-IN", {
+                style: "currency",
+                currency: "INR",
+                maximumFractionDigits: 2
+            });
+
+        const table = document.getElementById("reportTable");
+        table.innerHTML = "";
+
+        if (!data.daily_report || data.daily_report.length === 0) {
+            table.innerHTML =
+                '<tr><td colspan="3">No revenue found for this date range.</td></tr>';
+        } else {
+            data.daily_report.forEach(item => {
+                const row = document.createElement("tr");
+
+                const dateCell = document.createElement("td");
+                dateCell.textContent = item.date;
+
+                const ordersCell = document.createElement("td");
+                ordersCell.textContent = item.paid_orders;
+
+                const revenueCell = document.createElement("td");
+                revenueCell.textContent =
+                    Number(item.revenue || 0).toLocaleString("en-IN", {
+                        style: "currency",
+                        currency: "INR"
+                    });
+
+                row.append(dateCell, ordersCell, revenueCell);
+                table.appendChild(row);
+            });
+        }
+
+        message.textContent = "Revenue report generated successfully.";
+        message.className = "message success";
+
+    } catch (error) {
+        message.textContent = error.message;
+        message.className = "message error";
+    } finally {
+        filterButton.disabled = false;
+        filterButton.textContent = "Generate Report";
+    }
+}
+
+filterButton.addEventListener("click", generateReport);
+
+checkOwner().then(authenticated => {
+    if (authenticated) generateReport();
+});
+</script>
+
+</body>
+</html>

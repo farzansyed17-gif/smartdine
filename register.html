@@ -1,0 +1,297 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartDine - Owner Registration</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            padding: 20px;
+            background: #f2f4f7;
+            font-family: Arial, sans-serif;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 460px;
+            padding: 30px;
+            background: white;
+            border-radius: 14px;
+            box-shadow: 0 5px 25px #00000015;
+        }
+
+        h2 {
+            text-align: center;
+            color: #ff6600;
+            margin-top: 0;
+        }
+
+        p {
+            color: #555;
+            text-align: center;
+            line-height: 1.5;
+        }
+
+        label {
+            display: block;
+            margin-top: 14px;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        input, textarea {
+            width: 100%;
+            padding: 13px;
+            margin-top: 7px;
+            border: 1px solid #ccc;
+            border-radius: 7px;
+            font-size: 15px;
+            font-family: Arial, sans-serif;
+        }
+
+        textarea {
+            min-height: 85px;
+            resize: vertical;
+        }
+
+        input:focus, textarea:focus {
+            outline: 2px solid #ffb27f;
+            border-color: #ff6600;
+        }
+
+        button {
+            width: 100%;
+            padding: 13px;
+            margin-top: 22px;
+            border: 0;
+            border-radius: 7px;
+            background: #ff6600;
+            color: white;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        #message {
+            text-align: center;
+            margin-top: 15px;
+            overflow-wrap: anywhere;
+            font-size: 14px;
+        }
+
+        a {
+            display: block;
+            text-align: center;
+            margin-top: 18px;
+            color: #ff6600;
+            text-decoration: none;
+        }
+
+        .note {
+            font-size: 12px;
+            color: #777;
+        }
+
+        .section-title {
+            margin-top: 25px;
+            font-weight: bold;
+            color: #333;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 8px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+
+        <h2>SmartDine</h2>
+        <p>Create your owner account and register your restaurant.</p>
+
+        <form id="registerForm">
+
+            <div class="section-title">Owner Account</div>
+
+            <label for="username">Username *</label>
+            <input id="username" type="text"
+                   placeholder="Enter username"
+                   maxlength="150" autocomplete="username" required>
+
+            <label for="email">Email *</label>
+            <input id="email" type="email"
+                   placeholder="Enter email address"
+                   autocomplete="email" required>
+
+            <label for="password">Password *</label>
+            <input id="password" type="password"
+                   placeholder="Create password"
+                   autocomplete="new-password" required>
+
+            <label for="confirmPassword">Confirm Password *</label>
+            <input id="confirmPassword" type="password"
+                   placeholder="Enter password again"
+                   autocomplete="new-password" required>
+
+            <div class="section-title">Restaurant Details</div>
+
+            <label for="restaurantName">Restaurant Name *</label>
+            <input id="restaurantName" type="text"
+                   placeholder="Enter restaurant name" required>
+
+            <label for="ownerName">Owner Name *</label>
+            <input id="ownerName" type="text"
+                   placeholder="Enter owner name" required>
+
+            <label for="phoneNumber">Phone Number *</label>
+            <input id="phoneNumber" type="tel"
+                   placeholder="Enter phone number"
+                   maxlength="15" required>
+
+            <label for="address">Restaurant Address *</label>
+            <textarea id="address"
+                      placeholder="Enter complete restaurant address"
+                      required></textarea>
+
+            <label for="description">Restaurant Description</label>
+            <textarea id="description"
+                      placeholder="Tell customers about your restaurant"></textarea>
+
+            <button type="submit" id="registerButton">
+                Create Account
+            </button>
+
+        </form>
+
+        <p id="message" role="status" aria-live="polite"></p>
+
+        <p class="note">
+            Use a strong password that you have not used elsewhere.
+        </p>
+
+        <a href="dashboard.html">Already registered? Login</a>
+
+    </div>
+
+    <script>
+        const API = "https://smartdine-backend-qxzb.onrender.com/api/";
+
+        const form = document.getElementById("registerForm");
+        const button = document.getElementById("registerButton");
+        const message = document.getElementById("message");
+
+        function showMessage(text, success = false) {
+            message.textContent = text;
+            message.style.color = success ? "green" : "#c62828";
+        }
+
+        form.addEventListener("submit", async function(event) {
+            event.preventDefault();
+
+            const username = document.getElementById("username").value.trim();
+            const email = document.getElementById("email").value.trim();
+            const password = document.getElementById("password").value;
+            const confirmPassword =
+                document.getElementById("confirmPassword").value;
+
+            const restaurantName =
+                document.getElementById("restaurantName").value.trim();
+            const ownerName =
+                document.getElementById("ownerName").value.trim();
+            const phoneNumber =
+                document.getElementById("phoneNumber").value.trim();
+            const address =
+                document.getElementById("address").value.trim();
+            const description =
+                document.getElementById("description").value.trim();
+
+            if (password !== confirmPassword) {
+                showMessage("Passwords do not match.");
+                return;
+            }
+
+            button.disabled = true;
+            button.textContent = "Creating Account...";
+            showMessage("Please wait...");
+
+            try {
+                const csrfResponse = await fetch(API + "csrf/", {
+                    credentials: "include"
+                });
+
+                if (!csrfResponse.ok) {
+                    throw new Error("Unable to get security token.");
+                }
+
+                const csrfData = await csrfResponse.json();
+
+                const response = await fetch(API + "register/", {
+                    method: "POST",
+                    credentials: "include",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": csrfData.csrfToken
+                    },
+                    body: JSON.stringify({
+                        username: username,
+                        email: email,
+                        password: password,
+                        confirm_password: confirmPassword,
+                        restaurant_name: restaurantName,
+                        owner_name: ownerName,
+                        phone_number: phoneNumber,
+                        address: address,
+                        description: description
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    let errorText = data.error || data.detail ||
+                        "Registration failed.";
+
+                    if (Array.isArray(errorText)) {
+                        errorText = errorText.join(" ");
+                    }
+
+                    showMessage(errorText);
+                    return;
+                }
+
+                showMessage(
+                    "Registration successful! Restaurant ID: " +
+                    data.restaurant_id + ". Redirecting to login...",
+                    true
+                );
+
+                form.reset();
+
+                setTimeout(function() {
+                    window.location.href = "dashboard.html";
+                }, 2500);
+
+            } catch (error) {
+                console.error("Registration error:", error);
+                showMessage(error.message ||
+                    "Unable to connect to server. Please try again.");
+
+            } finally {
+                button.disabled = false;
+                button.textContent = "Create Account";
+            }
+        });
+    </script>
+</body>
+</html>

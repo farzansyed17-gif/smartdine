@@ -7,24 +7,36 @@ urlpatterns = [
 
     # Order Management
     path('orders/', views.order_list, name='order_list'),
+    path('analytics/', views.restaurant_analytics, name='restaurant_analytics'),
+    path('revenue-report/', views.revenue_report, name='revenue_report'),
+
     path(
         'orders/<int:order_id>/',
         views.update_order,
         name='update_order'
     ),
-path('track-order/', views.track_order, name='track_order'),
+
+    # Customer Order Tracking
+    path(
+        'track-order/',
+        views.track_order,
+        name='track_order'
+    ),
+
     # Restaurant Profile
     path(
         'restaurant/profile/',
         views.restaurant_profile,
         name='restaurant_profile'
     ),
+
     # Public Restaurant Menu
     path(
         'public-menu/<int:restaurant_id>/',
         views.public_menu,
         name='public_menu'
     ),
+
     # Menu Category Management
     path(
         'categories/',
