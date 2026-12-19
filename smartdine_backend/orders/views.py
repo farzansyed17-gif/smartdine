@@ -31,7 +31,9 @@ from .serializers import (
     MenuCategorySerializer,
     MenuItemSerializer,
 )
+import logging
 
+logger = logging.getLogger(__name__)
 
 # --------------------------------------------------
 # HELPER: OWNER RESTAURANT
@@ -444,6 +446,12 @@ def category_list(request):
     FormParser,
     JSONParser,
 ])
+@api_view(['GET', 'POST'])
+@parser_classes([
+    MultiPartParser,
+    FormParser,
+    JSONParser,
+])
 def menu_item_list(request):
 
     restaurant = get_owner_restaurant(request)
@@ -467,34 +475,45 @@ def menu_item_list(request):
             ).data
         )
 
-    serializer = MenuItemSerializer(
-        data=request.data
-    )
-
-    if serializer.is_valid():
-
-        category = serializer.validated_data.get('category')
-
-        if (
-            category
-            and category.restaurant_id != restaurant.id
-        ):
-            return Response(
-                {"error": "Invalid category"},
-                status=400
-            )
-
-        serializer.save(restaurant=restaurant)
-
-        return Response(
-            serializer.data,
-            status=201
+    try:
+        serializer = MenuItemSerializer(
+            data=request.data
         )
 
-    return Response(
-        serializer.errors,
-        status=400
-    )
+        if serializer.is_valid():
+
+            category = serializer.validated_data.get('category')
+
+            if (
+                category
+                and category.restaurant_id != restaurant.id
+            ):
+                return Response(
+                    {"error": "Invalid category"},
+                    status=400
+                )
+
+            serializer.save(restaurant=restaurant)
+
+            return Response(
+                serializer.data,
+                status=201
+            )
+
+        return Response(
+            serializer.errors,
+            status=400
+        )
+
+    except Exception:
+        logger.exception(
+            "SMARTDINE MENU ITEM UPLOAD FAILED"
+        )
+
+        return Response(
+            {"error": "Menu item upload failed. Check backend logs."},
+            status=500
+        )
 
 
 # --------------------------------------------------
