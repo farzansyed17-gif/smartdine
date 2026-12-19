@@ -1,4 +1,5 @@
 
+import logging
 from decimal import Decimal
 
 from django.db import transaction
@@ -31,9 +32,9 @@ from .serializers import (
     MenuCategorySerializer,
     MenuItemSerializer,
 )
-import logging
 
 logger = logging.getLogger(__name__)
+
 
 # --------------------------------------------------
 # HELPER: OWNER RESTAURANT
@@ -49,9 +50,7 @@ def get_owner_restaurant(request):
     ):
         return None
 
-    return Restaurant.objects.filter(
-        owner=user
-    ).first()
+    return Restaurant.objects.filter(owner=user).first()
 
 
 # --------------------------------------------------
@@ -61,7 +60,6 @@ def get_owner_restaurant(request):
 @api_view(['GET', 'POST'])
 def order_list(request):
 
-    # OWNER: VIEW ORDERS
     if request.method == 'GET':
 
         restaurant = get_owner_restaurant(request)
@@ -79,11 +77,7 @@ def order_list(request):
             .order_by('-created_at')
         )
 
-        return Response(
-            OrderSerializer(orders, many=True).data
-        )
-
-    # CUSTOMER: PLACE ORDER
+        return Response(OrderSerializer(orders, many=True).data)
 
     restaurant_id = request.data.get('restaurant_id')
 
@@ -119,9 +113,7 @@ def order_list(request):
         )
 
     try:
-        restaurant = Restaurant.objects.get(
-            id=restaurant_id
-        )
+        restaurant = Restaurant.objects.get(id=restaurant_id)
     except (
         Restaurant.DoesNotExist,
         ValueError,
@@ -132,8 +124,6 @@ def order_list(request):
             status=404
         )
 
-    # VALIDATE QUANTITIES
-
     quantities = {}
 
     try:
@@ -142,13 +132,8 @@ def order_list(request):
             if not isinstance(submitted_item, dict):
                 raise ValueError
 
-            item_id = int(
-                submitted_item.get('menu_item_id')
-            )
-
-            quantity = int(
-                submitted_item.get('quantity')
-            )
+            item_id = int(submitted_item.get('menu_item_id'))
+            quantity = int(submitted_item.get('quantity'))
 
             if (
                 item_id <= 0
@@ -169,8 +154,6 @@ def order_list(request):
             {"error": "Invalid menu item or quantity"},
             status=400
         )
-
-    # FETCH REAL MENU ITEMS AND PRICES
 
     menu_items = MenuItem.objects.filter(
         restaurant=restaurant,
@@ -206,8 +189,6 @@ def order_list(request):
             )
         )
 
-    # CREATE ORDER AND ITEMS ATOMICALLY
-
     try:
         with transaction.atomic():
 
@@ -225,6 +206,7 @@ def order_list(request):
             OrderItem.objects.bulk_create(order_items)
 
     except Exception:
+        logger.exception("ORDER CREATION FAILED")
         return Response(
             {"error": "Unable to place order. Please try again."},
             status=500
@@ -284,10 +266,7 @@ def update_order(request, order_id):
 
     if new_payment_status is not None:
 
-        if new_payment_status not in [
-            'Unpaid',
-            'Paid'
-        ]:
+        if new_payment_status not in ['Unpaid', 'Paid']:
             return Response(
                 {"error": "Invalid payment status"},
                 status=400
@@ -297,9 +276,7 @@ def update_order(request, order_id):
 
     order.save()
 
-    return Response(
-        OrderSerializer(order).data
-    )
+    return Response(OrderSerializer(order).data)
 
 
 # --------------------------------------------------
@@ -336,9 +313,7 @@ def restaurant_profile(request):
                 status=404
             )
 
-        return Response(
-            RestaurantSerializer(restaurant).data
-        )
+        return Response(RestaurantSerializer(restaurant).data)
 
     if request.method == 'POST':
 
@@ -348,9 +323,7 @@ def restaurant_profile(request):
                 status=400
             )
 
-        serializer = RestaurantSerializer(
-            data=request.data
-        )
+        serializer = RestaurantSerializer(data=request.data)
 
         if serializer.is_valid():
             serializer.save(owner=request.user)
@@ -360,10 +333,7 @@ def restaurant_profile(request):
                 status=201
             )
 
-        return Response(
-            serializer.errors,
-            status=400
-        )
+        return Response(serializer.errors, status=400)
 
     if restaurant is None:
         return Response(
@@ -379,15 +349,9 @@ def restaurant_profile(request):
 
     if serializer.is_valid():
         serializer.save()
+        return Response(serializer.data)
 
-        return Response(
-            serializer.data
-        )
-
-    return Response(
-        serializer.errors,
-        status=400
-    )
+    return Response(serializer.errors, status=400)
 
 
 # --------------------------------------------------
@@ -412,15 +376,10 @@ def category_list(request):
         )
 
         return Response(
-            MenuCategorySerializer(
-                categories,
-                many=True
-            ).data
+            MenuCategorySerializer(categories, many=True).data
         )
 
-    serializer = MenuCategorySerializer(
-        data=request.data
-    )
+    serializer = MenuCategorySerializer(data=request.data)
 
     if serializer.is_valid():
         serializer.save(restaurant=restaurant)
@@ -430,22 +389,13 @@ def category_list(request):
             status=201
         )
 
-    return Response(
-        serializer.errors,
-        status=400
-    )
+    return Response(serializer.errors, status=400)
 
 
 # --------------------------------------------------
 # MENU ITEM MANAGEMENT
 # --------------------------------------------------
 
-@api_view(['GET', 'POST'])
-@parser_classes([
-    MultiPartParser,
-    FormParser,
-    JSONParser,
-])
 @api_view(['GET', 'POST'])
 @parser_classes([
     MultiPartParser,
@@ -469,16 +419,11 @@ def menu_item_list(request):
         )
 
         return Response(
-            MenuItemSerializer(
-                items,
-                many=True
-            ).data
+            MenuItemSerializer(items, many=True).data
         )
 
     try:
-        serializer = MenuItemSerializer(
-            data=request.data
-        )
+        serializer = MenuItemSerializer(data=request.data)
 
         if serializer.is_valid():
 
@@ -500,15 +445,10 @@ def menu_item_list(request):
                 status=201
             )
 
-        return Response(
-            serializer.errors,
-            status=400
-        )
+        return Response(serializer.errors, status=400)
 
     except Exception:
-        logger.exception(
-            "SMARTDINE MENU ITEM UPLOAD FAILED"
-        )
+        logger.exception("SMARTDINE MENU ITEM UPLOAD FAILED")
 
         return Response(
             {"error": "Menu item upload failed. Check backend logs."},
@@ -579,14 +519,9 @@ def menu_item_detail(request, item_id):
 
         serializer.save()
 
-        return Response(
-            serializer.data
-        )
+        return Response(serializer.data)
 
-    return Response(
-        serializer.errors,
-        status=400
-    )
+    return Response(serializer.errors, status=400)
 
 
 # --------------------------------------------------
@@ -597,9 +532,7 @@ def menu_item_detail(request, item_id):
 def public_menu(request, restaurant_id):
 
     try:
-        restaurant = Restaurant.objects.get(
-            id=restaurant_id
-        )
+        restaurant = Restaurant.objects.get(id=restaurant_id)
     except Restaurant.DoesNotExist:
         return Response(
             {"error": "Restaurant not found"},
@@ -640,19 +573,12 @@ def public_menu(request, restaurant_id):
 @require_GET
 def track_order(request):
 
-    order_id = request.GET.get(
-        'order_id', ''
-    ).strip()
-
-    customer_name = request.GET.get(
-        'customer_name', ''
-    ).strip()
+    order_id = request.GET.get('order_id', '').strip()
+    customer_name = request.GET.get('customer_name', '').strip()
 
     if not order_id or not customer_name:
         return JsonResponse(
-            {
-                "error": "Order ID and customer name are required."
-            },
+            {"error": "Order ID and customer name are required."},
             status=400
         )
 
@@ -668,9 +594,7 @@ def track_order(request):
         TypeError,
     ):
         return JsonResponse(
-            {
-                "error": "Order not found. Please check your details."
-            },
+            {"error": "Order not found. Please check your details."},
             status=404
         )
 
@@ -697,9 +621,7 @@ def restaurant_analytics(request):
             status=401
         )
 
-    orders = Order.objects.filter(
-        restaurant=restaurant
-    )
+    orders = Order.objects.filter(restaurant=restaurant)
 
     total_orders = orders.count()
 
@@ -709,21 +631,14 @@ def restaurant_analytics(request):
         total=Sum('total_amount')
     )['total'] or Decimal('0.00')
 
-    pending_orders = orders.filter(
-        status='Pending'
-    ).count()
-
-    completed_orders = orders.filter(
-        status='Completed'
-    ).count()
+    pending_orders = orders.filter(status='Pending').count()
+    completed_orders = orders.filter(status='Completed').count()
 
     popular_items = (
         OrderItem.objects
         .filter(order__restaurant=restaurant)
         .values('item_name')
-        .annotate(
-            total_quantity=Sum('quantity')
-        )
+        .annotate(total_quantity=Sum('quantity'))
         .order_by('-total_quantity')[:5]
     )
 
@@ -751,13 +666,8 @@ def revenue_report(request):
             status=401
         )
 
-    start_date_text = request.query_params.get(
-        'start_date'
-    )
-
-    end_date_text = request.query_params.get(
-        'end_date'
-    )
+    start_date_text = request.query_params.get('start_date')
+    end_date_text = request.query_params.get('end_date')
 
     if not start_date_text or not end_date_text:
         return Response(
@@ -782,18 +692,12 @@ def revenue_report(request):
 
     orders = Order.objects.filter(
         restaurant=restaurant,
-        created_at__date__range=(
-            start_date,
-            end_date
-        )
+        created_at__date__range=(start_date, end_date)
     )
 
     total_orders = orders.count()
 
-    paid_orders = orders.filter(
-        payment_status='Paid'
-    )
-
+    paid_orders = orders.filter(payment_status='Paid')
     paid_orders_count = paid_orders.count()
 
     paid_revenue = paid_orders.aggregate(
