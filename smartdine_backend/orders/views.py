@@ -830,18 +830,6 @@ def submit_review(request):
     }, status=201)
 
 
-
-
-        }
-
-        return Response(data)
-
-    except Exception as e:
-        logger.exception("RESTAURANT REVIEWS API ERROR")
-        return Response(
-            {"debug_error": str(e)},
-            status=500
-        )
 @api_view(['GET'])
 def restaurant_reviews(request, restaurant_id):
 
