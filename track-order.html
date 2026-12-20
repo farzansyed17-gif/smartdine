@@ -1,0 +1,359 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartDine | Order Tracking</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f5f6fa;
+    color: #252525;
+}
+
+header {
+    background: white;
+    padding: 20px;
+    text-align: center;
+    box-shadow: 0 2px 10px #00000010;
+}
+
+header h1 {
+    color: #f07824;
+    margin: 0;
+}
+
+.container {
+    max-width: 650px;
+    margin: 45px auto;
+    padding: 15px;
+}
+
+.card {
+    background: white;
+    padding: 28px;
+    border-radius: 16px;
+    box-shadow: 0 5px 25px #00000010;
+}
+
+h2 {
+    text-align: center;
+}
+
+.subtitle {
+    text-align: center;
+    color: #777;
+    margin-bottom: 25px;
+}
+
+input {
+    width: 100%;
+    padding: 14px;
+    margin: 9px 0;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 16px;
+}
+
+button {
+    width: 100%;
+    padding: 14px;
+    background: #f07824;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    margin-top: 10px;
+}
+
+button:hover {
+    background: #dc681b;
+}
+
+#result {
+    margin-top: 28px;
+}
+
+.order-info {
+    background: #fff7f0;
+    padding: 18px;
+    border-radius: 10px;
+    margin-bottom: 22px;
+}
+
+.order-info p {
+    margin: 8px 0;
+}
+
+.status-heading {
+    text-align: center;
+    color: #f07824;
+    font-size: 20px;
+}
+
+.progress {
+    margin: 30px 0;
+}
+
+.step {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 22px 0;
+    color: #999;
+}
+
+.circle {
+    width: 35px;
+    height: 35px;
+    border-radius: 50%;
+    border: 2px solid #ccc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    flex-shrink: 0;
+}
+
+.step.done {
+    color: #219653;
+    font-weight: bold;
+}
+
+.step.done .circle {
+    background: #219653;
+    color: white;
+    border-color: #219653;
+}
+
+.step.current {
+    color: #f07824;
+    font-weight: bold;
+}
+
+.step.current .circle {
+    border-color: #f07824;
+    color: #f07824;
+    background: #fff3e9;
+}
+
+.rejected {
+    text-align: center;
+    padding: 20px;
+    color: #d93025;
+    background: #fff0ef;
+    border-radius: 10px;
+    font-weight: bold;
+}
+
+.error {
+    text-align: center;
+    color: red;
+}
+
+.small {
+    text-align: center;
+    font-size: 12px;
+    color: #888;
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>SmartDine</h1>
+    <p>Your Food, Your Experience</p>
+</header>
+
+<div class="container">
+<div class="card">
+
+<h2>Track Your Order</h2>
+
+<p class="subtitle">
+Check your restaurant order status in real time.
+</p>
+
+<input
+    type="number"
+    id="orderId"
+    placeholder="Enter Order ID"
+    min="1"
+>
+
+<input
+    type="text"
+    id="customerName"
+    placeholder="Enter Customer Name"
+>
+
+<button onclick="trackOrder()">Track My Order</button>
+
+<div id="result"></div>
+
+</div>
+</div>
+
+<script>
+
+const API = "https://smartdine-backend-qxzb.onrender.com/api/";
+
+let trackingTimer = null;
+
+const stages = [
+    "Pending",
+    "Accepted",
+    "Preparing",
+    "Ready",
+    "Completed"
+];
+
+async function trackOrder() {
+
+    const orderId = document.getElementById("orderId").value.trim();
+    const customerName = document.getElementById("customerName").value.trim();
+
+    const result = document.getElementById("result");
+
+    if (!orderId || Number(orderId) < 1 || !customerName) {
+        result.innerHTML =
+            '<p class="error">Enter a valid Order ID and Customer Name.</p>';
+        return;
+    }
+
+    clearInterval(trackingTimer);
+
+    result.innerHTML = "<p>Loading order...</p>";
+
+    await fetchOrderStatus(orderId, customerName);
+
+    trackingTimer = setInterval(() => {
+        fetchOrderStatus(orderId, customerName);
+    }, 10000);
+}
+
+async function fetchOrderStatus(orderId, customerName) {
+
+    const result = document.getElementById("result");
+
+    try {
+
+        const params = new URLSearchParams({
+            order_id: orderId,
+            customer_name: customerName
+        });
+
+        const response = await fetch(
+            API + "track-order/?" + params.toString()
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Order not found.");
+        }
+
+        displayOrder(data);
+
+        if (["Completed", "Rejected"].includes(data.status)) {
+            clearInterval(trackingTimer);
+        }
+
+    } catch (error) {
+
+        clearInterval(trackingTimer);
+
+        result.innerHTML =
+            '<p class="error">' + escapeHTML(error.message) + '</p>';
+    }
+}
+
+function displayOrder(data) {
+
+    const result = document.getElementById("result");
+
+    let content = `
+        <div class="order-info">
+            <h3>Order #${escapeHTML(data.order_id)}</h3>
+            <p><b>Customer:</b> ${escapeHTML(data.customer_name)}</p>
+            <p><b>Payment:</b> ${escapeHTML(data.payment_status)}</p>
+        </div>
+    `;
+
+    if (data.status === "Rejected") {
+
+        content += `
+            <div class="rejected">
+                Your order has been rejected by the restaurant.
+            </div>
+        `;
+
+    } else {
+
+        const currentIndex = stages.indexOf(data.status);
+
+        content += `
+            <h3 class="status-heading">
+                ${escapeHTML(data.status)}
+            </h3>
+
+            <div class="progress">
+        `;
+
+        stages.forEach((stage, index) => {
+
+            let className = "";
+
+            if (index < currentIndex) {
+                className = "done";
+            } else if (index === currentIndex) {
+                className = "current";
+            }
+
+            const symbol = index < currentIndex ? "✓" : index + 1;
+
+            content += `
+                <div class="step ${className}">
+                    <div class="circle">${symbol}</div>
+                    <div>${stage}</div>
+                </div>
+            `;
+        });
+
+        content += `</div>`;
+    }
+
+    content += `
+        <p class="small">
+            Order status refreshes automatically every 10 seconds.
+        </p>
+    `;
+
+    result.innerHTML = content;
+}
+
+function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+    })[char]);
+}
+
+</script>
+
+</body>
+</html>

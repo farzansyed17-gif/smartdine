@@ -141,6 +141,22 @@ button { cursor: pointer; }
     border: 2px solid #e5aaaa;
 }
 
+.track-link {
+    display: block;
+    text-align: center;
+    padding: 13px;
+    margin-top: 15px;
+    background: #ff6b00;
+    color: white;
+    border-radius: 6px;
+    text-decoration: none;
+    font-weight: bold;
+}
+
+.track-link:hover {
+    background: #e65100;
+}
+
 .clear-message {
     display: none;
     margin-top: 10px;
@@ -184,6 +200,7 @@ button { cursor: pointer; }
         <h2>Customer Details</h2>
 
         <form id="orderForm">
+
             <input
                 type="text"
                 id="customerName"
@@ -202,6 +219,7 @@ button { cursor: pointer; }
             <button type="submit" class="place-order" id="placeOrderButton">
                 Place Order
             </button>
+
         </form>
 
         <div id="orderMessage" role="status" aria-live="polite"></div>
@@ -214,9 +232,11 @@ button { cursor: pointer; }
             Dismiss Message
         </button>
     </div>
+
 </div>
 
 <script>
+
 const API = "https://smartdine-backend-qxzb.onrender.com/api/";
 
 const params = new URLSearchParams(window.location.search);
@@ -229,19 +249,27 @@ let selectedCategory = "all";
 
 const MESSAGE_KEY = "smartdineOrderMessage";
 
+
+/* MESSAGE FUNCTIONS */
+
 function showMessage(text, type) {
+
     const message = document.getElementById("orderMessage");
-    const clearButton = document.getElementById("clearMessageButton");
 
     message.textContent = text;
     message.className = "show " + type;
-    clearButton.classList.add("show");
+
+    document.getElementById("clearMessageButton")
+        .classList.add("show");
 }
 
+
 function clearMessage() {
+
     sessionStorage.removeItem(MESSAGE_KEY);
 
     const message = document.getElementById("orderMessage");
+
     message.textContent = "";
     message.className = "";
 
@@ -249,10 +277,15 @@ function clearMessage() {
         .classList.remove("show");
 }
 
+
 document.getElementById("clearMessageButton")
     .addEventListener("click", clearMessage);
 
+
+/* RESTORE PREVIOUS MESSAGE */
+
 function restoreMessage() {
+
     const savedMessage = sessionStorage.getItem(MESSAGE_KEY);
 
     if (savedMessage) {
@@ -260,10 +293,15 @@ function restoreMessage() {
     }
 }
 
+
+/* LOAD RESTAURANT MENU */
+
 async function loadMenu() {
+
     const itemsContainer = document.getElementById("items");
 
     try {
+
         const response = await fetch(
             API + "public-menu/" + MENU_RESTAURANT_ID + "/"
         );
@@ -289,37 +327,53 @@ async function loadMenu() {
         menuItems = Array.isArray(data.items) ? data.items : [];
 
         showCategories(data.categories || []);
+
         showItems();
 
     } catch (error) {
+
         itemsContainer.textContent = error.message;
+
         console.error("Menu loading error:", error);
     }
 }
 
+
+/* SHOW CATEGORIES */
+
 function showCategories(categories) {
+
     const container = document.getElementById("categories");
+
     container.innerHTML = "";
 
     const allButton = document.createElement("button");
+
     allButton.className = "category-btn active";
     allButton.textContent = "All";
+
     allButton.onclick = () => filterCategory("all", allButton);
 
     container.appendChild(allButton);
 
     categories.forEach(category => {
+
         const button = document.createElement("button");
 
         button.className = "category-btn";
         button.textContent = category.name;
+
         button.onclick = () => filterCategory(category.id, button);
 
         container.appendChild(button);
     });
 }
 
+
+/* FILTER CATEGORY */
+
 function filterCategory(categoryId, button) {
+
     selectedCategory = categoryId;
 
     document.querySelectorAll(".category-btn").forEach(btn => {
@@ -327,29 +381,42 @@ function filterCategory(categoryId, button) {
     });
 
     button.classList.add("active");
+
     showItems();
 }
 
+
+/* SHOW FOOD ITEMS */
+
 function showItems() {
+
     const container = document.getElementById("items");
+
     container.innerHTML = "";
 
     const filteredItems = menuItems.filter(item => {
+
         return selectedCategory === "all" ||
             String(item.category) === String(selectedCategory);
     });
 
     if (filteredItems.length === 0) {
+
         container.textContent = "No food items available.";
+
         return;
     }
 
     filteredItems.forEach(item => {
+
         const card = document.createElement("div");
+
         card.className = "item";
 
         const image = document.createElement("img");
+
         image.alt = item.name;
+
         image.src = item.image
             ? new URL(item.image, API).href
             : "https://placehold.co/400x250?text=Food";
@@ -359,35 +426,54 @@ function showItems() {
         };
 
         const name = document.createElement("h3");
+
         name.textContent = item.name;
 
         const description = document.createElement("p");
+
         description.textContent = item.description || "";
 
         const price = document.createElement("p");
+
         price.className = "price";
+
         price.textContent = "₹" + item.price;
 
         const button = document.createElement("button");
+
         button.className = "add";
+
         button.textContent = "Add to Cart";
+
         button.onclick = () => addToCart(item.id);
 
         card.append(image, name, description, price, button);
+
         container.appendChild(card);
     });
 }
 
+
+/* ADD TO CART */
+
 function addToCart(itemId) {
-    const item = menuItems.find(i => Number(i.id) === Number(itemId));
+
+    const item = menuItems.find(
+        i => Number(i.id) === Number(itemId)
+    );
 
     if (!item) return;
 
-    const existing = cart.find(i => Number(i.id) === Number(itemId));
+    const existing = cart.find(
+        i => Number(i.id) === Number(itemId)
+    );
 
     if (existing) {
+
         existing.quantity++;
+
     } else {
+
         cart.push({
             id: item.id,
             name: item.name,
@@ -399,62 +485,118 @@ function addToCart(itemId) {
     displayCart();
 }
 
+
+/* CHANGE QUANTITY */
+
 function changeQuantity(itemId, change) {
-    const item = cart.find(i => Number(i.id) === Number(itemId));
+
+    const item = cart.find(
+        i => Number(i.id) === Number(itemId)
+    );
 
     if (!item) return;
 
     item.quantity += change;
 
     if (item.quantity <= 0) {
-        cart = cart.filter(i => Number(i.id) !== Number(itemId));
+
+        cart = cart.filter(
+            i => Number(i.id) !== Number(itemId)
+        );
     }
 
     displayCart();
 }
 
+
+/* DISPLAY CART */
+
 function displayCart() {
+
     const container = document.getElementById("cartItems");
+
     let total = 0;
 
     container.innerHTML = "";
 
     if (cart.length === 0) {
+
         container.textContent = "No items added yet.";
     }
 
     cart.forEach(item => {
+
         const subtotal = item.price * item.quantity;
+
         total += subtotal;
 
         const row = document.createElement("div");
+
         row.className = "cart-row";
 
         const details = document.createElement("span");
+
         details.textContent =
             `${item.name} × ${item.quantity} = ₹${subtotal.toFixed(2)}`;
 
         const controls = document.createElement("span");
 
         const minus = document.createElement("button");
+
         minus.textContent = "-";
+
         minus.onclick = () => changeQuantity(item.id, -1);
 
         const plus = document.createElement("button");
+
         plus.textContent = "+";
+
         plus.onclick = () => changeQuantity(item.id, 1);
 
         controls.append(minus, plus);
+
         row.append(details, controls);
+
         container.appendChild(row);
     });
 
-    document.getElementById("total").textContent = total.toFixed(2);
+    document.getElementById("total").textContent =
+        total.toFixed(2);
 }
+
+
+/* CREATE TRACKING BUTTON */
+
+function createTrackingButton(orderId, customerName) {
+
+    const trackLink = document.createElement("a");
+
+    const trackingUrl = new URL(
+        "track-order.html",
+        window.location.href
+    );
+
+    trackingUrl.searchParams.set("order_id", orderId);
+
+    trackingUrl.searchParams.set("customer_name", customerName);
+
+    trackLink.href = trackingUrl.href;
+
+    trackLink.textContent = "Track Your Order →";
+
+    trackLink.className = "track-link";
+
+    document.getElementById("orderMessage")
+        .appendChild(trackLink);
+}
+
+
+/* PLACE ORDER */
 
 document.getElementById("orderForm").addEventListener(
     "submit",
     async function(event) {
+
         event.preventDefault();
 
         const button = document.getElementById("placeOrderButton");
@@ -462,15 +604,19 @@ document.getElementById("orderForm").addEventListener(
         if (button.disabled) return;
 
         if (cart.length === 0) {
+
             showMessage("Please add items to your cart.", "error");
+
             return;
         }
 
         if (!RESTAURANT_ID) {
+
             showMessage(
                 "Restaurant menu is still loading. Please try again.",
                 "error"
             );
+
             return;
         }
 
@@ -481,47 +627,74 @@ document.getElementById("orderForm").addEventListener(
             document.getElementById("paymentMethod").value;
 
         if (!customerName || !paymentMethod) {
-            showMessage("Please enter all customer details.", "error");
+
+            showMessage(
+                "Please enter all customer details.",
+                "error"
+            );
+
             return;
         }
 
-        // Calculate total and include required item fields.
         const totalAmount = cart.reduce(
             (sum, item) => sum + Number(item.price) * item.quantity,
             0
         );
 
         const orderData = {
+
             restaurant_id: RESTAURANT_ID,
+
             customer_name: customerName,
+
             payment_method: paymentMethod,
+
             total_amount: totalAmount.toFixed(2),
 
             items: cart.map(item => ({
+
                 menu_item_id: item.id,
+
                 item_name: item.name,
+
                 price: Number(item.price).toFixed(2),
+
                 quantity: item.quantity
+
             }))
         };
 
         button.disabled = true;
+
         button.textContent = "Placing Order...";
 
         try {
+
             const response = await fetch(API + "orders/", {
+
                 method: "POST",
+
                 headers: {
                     "Content-Type": "application/json"
                 },
+
                 body: JSON.stringify(orderData)
+
             });
 
             const result = await response.json();
 
             if (!response.ok) {
+
                 throw new Error(
                     JSON.stringify(result)
+                );
+            }
+
+            if (!result.id) {
+
+                throw new Error(
+                    "Order was submitted, but the server did not return an Order ID."
                 );
             }
 
@@ -531,51 +704,48 @@ document.getElementById("orderForm").addEventListener(
                 ". Thank you for ordering with us!";
 
             sessionStorage.setItem(MESSAGE_KEY, confirmation);
-           showMessage(confirmation, "success");
 
-const trackLink = document.createElement("a");
+            showMessage(confirmation, "success");
 
-const trackingUrl = new URL(
-    "tracking.html",
-    window.location.href
-);
+            // AUTOMATIC TRACKING BUTTON
 
-trackingUrl.searchParams.set("order_id", result.id);
-trackingUrl.searchParams.set("customer_name", customerName);
+            createTrackingButton(result.id, customerName);
 
-trackLink.href = trackingUrl.href;
-trackLink.textContent = "Track Your Order →";
-
-trackLink.style.display = "block";
-trackLink.style.textAlign = "center";
-trackLink.style.padding = "13px";
-trackLink.style.marginTop = "15px";
-trackLink.style.background = "#ff6b00";
-trackLink.style.color = "white";
-trackLink.style.borderRadius = "6px";
-trackLink.style.textDecoration = "none";
-trackLink.style.fontWeight = "bold";
-
-document.getElementById("orderMessage").appendChild(trackLink);
+            // CLEAR CART AFTER SUCCESS
 
             cart = [];
+
             displayCart();
+
             this.reset();
 
         } catch (error) {
-            showMessage("Order failed: " + error.message, "error");
+
+            showMessage(
+                "Order failed: " + error.message,
+                "error"
+            );
+
             console.error("Order error:", error);
 
         } finally {
+
             button.disabled = false;
+
             button.textContent = "Place Order";
         }
     }
 );
 
+
+/* START PAGE */
+
 displayCart();
+
 restoreMessage();
+
 loadMenu();
+
 </script>
 
 </body>
