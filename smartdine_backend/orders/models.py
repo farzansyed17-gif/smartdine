@@ -82,11 +82,13 @@ class Order(models.Model):
     ]
 
     STATUS_CHOICES = [
-        ('Pending', 'Pending'),
-        ('Preparing', 'Preparing'),
-        ('Ready', 'Ready'),
-        ('Completed', 'Completed'),
-    ]
+    ('Pending', 'Pending'),
+    ('Accepted', 'Accepted'),
+    ('Rejected', 'Rejected'),
+    ('Preparing', 'Preparing'),
+    ('Ready', 'Ready'),
+    ('Completed', 'Completed'),
+]
 
     PAYMENT_STATUS_CHOICES = [
         ('Unpaid', 'Unpaid'),

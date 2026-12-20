@@ -234,7 +234,14 @@ th{background:#fafcfb;color:#849087;font-size:10px;text-transform:uppercase}
 const API = "https://smartdine-backend-qxzb.onrender.com/api/";
 const API_URL = API + "orders/";
 
-const allowedStatuses = ["Pending","Preparing","Ready","Completed"];
+const allowedStatuses = [
+    "Pending",
+    "Accepted",
+    "Rejected",
+    "Preparing",
+    "Ready",
+    "Completed"
+];
 const allowedPaymentStatuses = ["Unpaid","Paid"];
 
 let knownOrderIds = null;

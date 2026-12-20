@@ -1,4 +1,4 @@
-
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,9 +7,7 @@
     <title>SmartDine - Menu Management</title>
 
     <style>
-        * {
-            box-sizing: border-box;
-        }
+        * { box-sizing: border-box; }
 
         body {
             font-family: Arial, sans-serif;
@@ -23,9 +21,7 @@
             margin: 20px auto;
         }
 
-        h1, h2 {
-            color: #ff6600;
-        }
+        h1, h2 { color: #ff6600; }
 
         .card {
             background: white;
@@ -52,6 +48,7 @@
             color: white;
             cursor: pointer;
             font-size: 14px;
+            margin: 4px 2px;
         }
 
         button:disabled {
@@ -59,9 +56,9 @@
             cursor: not-allowed;
         }
 
-        .delete-btn {
-            background: #d93025;
-        }
+        .delete-btn { background: #d93025; }
+        .edit-btn { background: #1976d2; }
+        .cancel-btn { background: #607d8b; }
 
         .menu-item {
             border: 1px solid #ddd;
@@ -90,9 +87,15 @@
             overflow-wrap: anywhere;
         }
 
-        .muted {
-            color: #666;
+        .muted { color: #666; }
+
+        .editing-note {
+            color: #1976d2;
+            font-weight: bold;
+            margin-bottom: 12px;
         }
+
+        .hidden { display: none; }
     </style>
 </head>
 
@@ -107,18 +110,12 @@
 
         <form id="categoryForm">
             <label>Category Name</label>
-            <input
-                type="text"
-                id="categoryName"
-                placeholder="Example: Pizza, Burger, Drinks"
-                required
-            >
+            <input type="text" id="categoryName"
+                   placeholder="Example: Pizza, Burger, Drinks" required>
 
             <label>Description</label>
-            <textarea
-                id="categoryDescription"
-                placeholder="Category description"
-            ></textarea>
+            <textarea id="categoryDescription"
+                      placeholder="Category description"></textarea>
 
             <button type="submit" id="categoryButton">
                 Add Category
@@ -126,18 +123,19 @@
         </form>
     </div>
 
-    <div class="card">
-        <h2>Add Food Item</h2>
+    <div class="card" id="itemFormCard">
+
+        <h2 id="formHeading">Add Food Item</h2>
+
+        <p id="editingNote" class="editing-note hidden">
+            You are editing an existing food item.
+        </p>
 
         <form id="itemForm">
 
             <label>Food Name</label>
-            <input
-                type="text"
-                id="itemName"
-                placeholder="Example: Veg Burger"
-                required
-            >
+            <input type="text" id="itemName"
+                   placeholder="Example: Veg Burger" required>
 
             <label>Category</label>
             <select id="itemCategory" required>
@@ -145,29 +143,28 @@
             </select>
 
             <label>Description</label>
-            <textarea
-                id="itemDescription"
-                placeholder="Food description"
-            ></textarea>
+            <textarea id="itemDescription"
+                      placeholder="Food description"></textarea>
 
             <label>Price (₹)</label>
-            <input
-                type="number"
-                id="itemPrice"
-                min="0.01"
-                step="0.01"
-                required
-            >
+            <input type="number" id="itemPrice"
+                   min="0.01" step="0.01" required>
 
             <label>Food Image</label>
-            <input
-                type="file"
-                id="itemImage"
-                accept="image/*"
-            >
+            <input type="file" id="itemImage" accept="image/*">
+
+            <p id="imageNote" class="muted hidden">
+                Optional: Select a new image to replace the existing image.
+                Leave empty to keep the current image.
+            </p>
 
             <button type="submit" id="itemButton">
                 Add Food Item
+            </button>
+
+            <button type="button" id="cancelEditButton"
+                    class="cancel-btn hidden">
+                Cancel Edit
             </button>
 
         </form>
@@ -185,6 +182,7 @@
 <script>
 
     // API CONFIGURATION
+
     const BACKEND_ORIGIN =
         "https://smartdine-backend-qxzb.onrender.com";
 
@@ -194,14 +192,14 @@
     const ITEM_URL = BASE_URL + "menu-items/";
 
     let csrfToken = "";
+    let editingItemId = null;
 
 
-    // IMAGE URL FIX
+    // IMAGE URL
+
     function getImageUrl(imagePath) {
 
-        if (!imagePath) {
-            return "";
-        }
+        if (!imagePath) return "";
 
         try {
             return new URL(imagePath, BACKEND_ORIGIN).href;
@@ -212,7 +210,8 @@
     }
 
 
-    // MESSAGE FUNCTION
+    // MESSAGE
+
     function showMessage(message, success = false) {
 
         const element = document.getElementById("message");
@@ -224,6 +223,7 @@
 
 
     // READ API RESPONSE
+
     async function readResponse(response) {
 
         const text = await response.text();
@@ -231,14 +231,13 @@
         try {
             return text ? JSON.parse(text) : {};
         } catch {
-            return {
-                error: text || "Invalid server response."
-            };
+            return { error: text || "Invalid server response." };
         }
     }
 
 
-    // GET CSRF TOKEN
+    // CSRF TOKEN
+
     async function getCSRFToken() {
 
         const response = await fetch(BASE_URL + "csrf/", {
@@ -261,13 +260,12 @@
 
 
     // API REQUEST
+
     async function apiRequest(url, options = {}) {
 
         const method = (options.method || "GET").toUpperCase();
 
-        const headers = {
-            ...(options.headers || {})
-        };
+        const headers = { ...(options.headers || {}) };
 
         if (["POST", "PATCH", "PUT", "DELETE"].includes(method)) {
 
@@ -285,7 +283,6 @@
         const data = await readResponse(response);
 
         if (response.status === 401 || response.status === 403) {
-
             throw new Error(
                 data.detail ||
                 data.error ||
@@ -294,7 +291,6 @@
         }
 
         if (!response.ok) {
-
             throw new Error(
                 data.error ||
                 data.detail ||
@@ -308,6 +304,7 @@
 
 
     // LOAD CATEGORIES
+
     async function loadCategories() {
 
         const categories = await apiRequest(CATEGORY_URL);
@@ -322,15 +319,12 @@
             const option = document.createElement("option");
 
             option.value = category.id;
-
             option.textContent = category.name;
 
             select.appendChild(option);
-
         });
 
         if (categories.length === 0) {
-
             showMessage(
                 "Food item add karne se pehle category add karein."
             );
@@ -339,6 +333,7 @@
 
 
     // LOAD FOOD ITEMS
+
     async function loadMenuItems() {
 
         const items = await apiRequest(ITEM_URL);
@@ -348,9 +343,7 @@
         menuList.innerHTML = "";
 
         if (!items.length) {
-
             menuList.textContent = "No food items added yet.";
-
             return;
         }
 
@@ -360,47 +353,26 @@
 
             div.className = "menu-item";
 
-
-            // FOOD NAME
             const title = document.createElement("h3");
-
             title.textContent = item.name;
 
-
-            // PRICE
             const price = document.createElement("p");
-
             price.textContent = "Price: ₹" + item.price;
 
-
-            // DESCRIPTION
             const description = document.createElement("p");
-
             description.textContent = item.description || "";
 
-
-            // IMAGE
             if (item.image) {
 
                 const image = document.createElement("img");
 
                 image.src = getImageUrl(item.image);
-
                 image.alt = item.name;
-
                 image.loading = "lazy";
 
                 image.onerror = function() {
-
-                    console.error(
-                        "Image failed to load:",
-                        image.src
-                    );
-
-                    image.alt = "Image could not be loaded";
-
+                    console.error("Image failed to load:", image.src);
                     image.style.display = "none";
-
                 };
 
                 div.appendChild(image);
@@ -410,15 +382,11 @@
                 const noImage = document.createElement("p");
 
                 noImage.className = "muted";
-
                 noImage.textContent = "No image available.";
 
                 div.appendChild(noImage);
-
             }
 
-
-            // AVAILABILITY
             const availability = document.createElement("p");
 
             availability.className = "status";
@@ -426,7 +394,6 @@
             availability.textContent = item.is_available
                 ? "Available"
                 : "Unavailable";
-
 
             div.append(
                 title,
@@ -436,7 +403,18 @@
             );
 
 
-            // TOGGLE BUTTON
+            // EDIT BUTTON
+
+            const editButton = document.createElement("button");
+
+            editButton.textContent = "Edit";
+            editButton.className = "edit-btn";
+
+            editButton.onclick = () => editItem(item);
+
+
+            // AVAILABILITY BUTTON
+
             const toggleButton = document.createElement("button");
 
             toggleButton.textContent = item.is_available
@@ -447,18 +425,19 @@
 
 
             // DELETE BUTTON
+
             const deleteButton = document.createElement("button");
 
             deleteButton.textContent = "Delete";
-
             deleteButton.className = "delete-btn";
-
-            deleteButton.style.marginLeft = "8px";
 
             deleteButton.onclick = () => deleteItem(item.id);
 
-
-            div.append(toggleButton, deleteButton);
+            div.append(
+                editButton,
+                toggleButton,
+                deleteButton
+            );
 
             menuList.appendChild(div);
 
@@ -466,7 +445,89 @@
     }
 
 
+    // EDIT FOOD ITEM
+
+    async function editItem(item) {
+
+        try {
+
+            editingItemId = item.id;
+
+            document.getElementById("formHeading").textContent =
+                "Edit Food Item";
+
+            document.getElementById("itemButton").textContent =
+                "Save Changes";
+
+            document.getElementById("editingNote").classList.remove("hidden");
+
+            document.getElementById("imageNote").classList.remove("hidden");
+
+            document.getElementById("cancelEditButton").classList.remove("hidden");
+
+            document.getElementById("itemName").value = item.name;
+
+            document.getElementById("itemDescription").value =
+                item.description || "";
+
+            document.getElementById("itemPrice").value = item.price;
+
+            // Load the item's existing category
+            document.getElementById("itemCategory").value =
+                String(item.category);
+
+            // File inputs cannot be pre-filled by the browser.
+            // An empty image input means keep the old image.
+
+            document.getElementById("itemImage").value = "";
+
+            document.getElementById("itemFormCard").scrollIntoView({
+                behavior: "smooth",
+                block: "start"
+            });
+
+            showMessage(
+                "Editing: " + item.name,
+                true
+            );
+
+        } catch (error) {
+
+            showMessage(error.message);
+        }
+    }
+
+
+    // CANCEL EDIT
+
+    function cancelEdit() {
+
+        editingItemId = null;
+
+        document.getElementById("itemForm").reset();
+
+        document.getElementById("formHeading").textContent =
+            "Add Food Item";
+
+        document.getElementById("itemButton").textContent =
+            "Add Food Item";
+
+        document.getElementById("editingNote").classList.add("hidden");
+
+        document.getElementById("imageNote").classList.add("hidden");
+
+        document.getElementById("cancelEditButton").classList.add("hidden");
+
+        showMessage("Edit cancelled.", true);
+    }
+
+
+    document.getElementById("cancelEditButton")
+        .addEventListener("click", cancelEdit);
+
+
     // ADD CATEGORY
+
     document.getElementById("categoryForm")
         .addEventListener("submit", async function(event) {
 
@@ -519,7 +580,8 @@
         });
 
 
-    // ADD FOOD ITEM WITH IMAGE
+    // ADD OR UPDATE FOOD ITEM
+
     document.getElementById("itemForm")
         .addEventListener("submit", async function(event) {
 
@@ -535,9 +597,7 @@
                     document.getElementById("itemCategory").value;
 
                 if (!categoryId) {
-
                     throw new Error("Please select a food category.");
-
                 }
 
                 const formData = new FormData();
@@ -559,31 +619,67 @@
                     document.getElementById("itemPrice").value
                 );
 
-
                 const imageInput =
                     document.getElementById("itemImage");
 
                 const image = imageInput.files[0];
 
+                // Only send image if a new image is selected.
+
                 if (image) {
-
                     formData.append("image", image);
-
                 }
 
 
-                await apiRequest(ITEM_URL, {
+                if (editingItemId !== null) {
 
-                    method: "POST",
+                    // UPDATE EXISTING FOOD ITEM
 
-                    body: formData
+                    await apiRequest(
+                        ITEM_URL + editingItemId + "/",
+                        {
+                            method: "PATCH",
+                            body: formData
+                        }
+                    );
 
-                });
+                    showMessage(
+                        "Food item updated successfully!",
+                        true
+                    );
 
-                showMessage(
-                    "Food item added successfully!",
-                    true
-                );
+                    editingItemId = null;
+
+                    document.getElementById("formHeading").textContent =
+                        "Add Food Item";
+
+                    document.getElementById("itemButton").textContent =
+                        "Add Food Item";
+
+                    document.getElementById("editingNote").classList.add("hidden");
+
+                    document.getElementById("imageNote").classList.add("hidden");
+
+                    document.getElementById("cancelEditButton").classList.add("hidden");
+
+                } else {
+
+                    // ADD NEW FOOD ITEM
+
+                    await apiRequest(ITEM_URL, {
+
+                        method: "POST",
+
+                        body: formData
+
+                    });
+
+                    showMessage(
+                        "Food item added successfully!",
+                        true
+                    );
+
+                }
 
                 this.reset();
 
@@ -603,6 +699,7 @@
 
 
     // TOGGLE AVAILABILITY
+
     async function toggleAvailability(item) {
 
         try {
@@ -616,9 +713,7 @@
                 },
 
                 body: JSON.stringify({
-
                     is_available: !item.is_available
-
                 })
 
             });
@@ -636,12 +731,11 @@
 
 
     // DELETE FOOD ITEM
+
     async function deleteItem(id) {
 
         if (!confirm("Are you sure you want to delete this food item?")) {
-
             return;
-
         }
 
         try {
@@ -657,6 +751,10 @@
                 true
             );
 
+            if (editingItemId === id) {
+                cancelEdit();
+            }
+
             await loadMenuItems();
 
         } catch (error) {
@@ -668,6 +766,7 @@
 
 
     // INITIALIZE PAGE
+
     async function initializePage() {
 
         showMessage("Checking restaurant login...");
@@ -677,6 +776,8 @@
             await loadCategories();
 
             await loadMenuItems();
+
+            showMessage("Menu loaded successfully!", true);
 
         } catch (error) {
 
@@ -690,9 +791,11 @@
 
 
     // START
+
     initializePage();
 
 </script>
 
 </body>
 </html>
+```

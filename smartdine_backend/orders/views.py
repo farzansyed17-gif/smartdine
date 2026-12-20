@@ -221,7 +221,7 @@ def order_list(request):
 
 
 # --------------------------------------------------
-# UPDATE ORDER
+# UPDATE ORDER STATUS AND PAYMENT
 # --------------------------------------------------
 
 @api_view(['PATCH'])
@@ -249,19 +249,24 @@ def update_order(request, order_id):
     new_status = request.data.get('status')
     new_payment_status = request.data.get('payment_status')
 
+    allowed_statuses = [
+        'Pending',
+        'Accepted',
+        'Rejected',
+        'Preparing',
+        'Ready',
+        'Completed',
+    ]
+
     if new_status is not None:
 
-        if new_status not in [
-            'Pending',
-            'Preparing',
-            'Ready',
-            'Completed'
-        ]:
+        if new_status not in allowed_statuses:
             return Response(
                 {"error": "Invalid order status"},
                 status=400
             )
 
+        # Allow any valid status update.
         order.status = new_status
 
     if new_payment_status is not None:
