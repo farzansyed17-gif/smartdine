@@ -3,7 +3,7 @@ import logging
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Sum, Count
+from django.db.models import Sum, Count, Avg
 from django.db.models.functions import TruncDate
 from django.http import JsonResponse
 from django.utils import timezone
@@ -24,8 +24,8 @@ from .models import (
     Restaurant,
     MenuCategory,
     MenuItem,
+    Review,
 )
-
 from .serializers import (
     OrderSerializer,
     RestaurantSerializer,
@@ -741,4 +741,131 @@ def revenue_report(request):
         "paid_orders": paid_orders_count,
         "total_revenue": str(paid_revenue),
         "daily_report": daily_data,
+    })
+
+# --------------------------------------------------
+# CUSTOMER REVIEWS AND RATINGS
+# --------------------------------------------------
+
+@api_view(['POST'])
+def submit_review(request):
+
+    order_id = request.data.get('order_id')
+    customer_name = str(
+        request.data.get('customer_name', '')
+    ).strip()
+
+    rating = request.data.get('rating')
+    comment = str(
+        request.data.get('comment', '')
+    ).strip()
+
+    if not order_id or not customer_name:
+        return Response(
+            {"error": "Order ID and customer name are required"},
+            status=400
+        )
+
+    try:
+        rating = int(rating)
+    except (ValueError, TypeError):
+        return Response(
+            {"error": "Rating must be between 1 and 5"},
+            status=400
+        )
+
+    if rating not in [1, 2, 3, 4, 5]:
+        return Response(
+            {"error": "Rating must be between 1 and 5"},
+            status=400
+        )
+
+    if len(comment) > 1000:
+        return Response(
+            {"error": "Comment cannot exceed 1000 characters"},
+            status=400
+        )
+
+    try:
+        order = Order.objects.get(
+            id=order_id,
+            customer_name__iexact=customer_name
+        )
+    except (Order.DoesNotExist, ValueError, TypeError):
+        return Response(
+            {"error": "Order not found"},
+            status=404
+        )
+
+    if order.status != 'Completed':
+        return Response(
+            {"error": "You can review only completed orders"},
+            status=400
+        )
+
+    if order.restaurant is None:
+        return Response(
+            {"error": "Restaurant not found"},
+            status=404
+        )
+
+    if Review.objects.filter(order=order).exists():
+        return Response(
+            {"error": "You have already reviewed this order"},
+            status=400
+        )
+
+    review = Review.objects.create(
+        order=order,
+        restaurant=order.restaurant,
+        customer_name=order.customer_name,
+        rating=rating,
+        comment=comment
+    )
+
+    return Response({
+        "message": "Review submitted successfully",
+        "rating": review.rating,
+        "comment": review.comment,
+    }, status=201)
+
+
+
+
+        }
+
+        return Response(data)
+
+    except Exception as e:
+        logger.exception("RESTAURANT REVIEWS API ERROR")
+        return Response(
+            {"debug_error": str(e)},
+            status=500
+        )
+@api_view(['GET'])
+def restaurant_reviews(request, restaurant_id):
+
+    reviews = Review.objects.filter(
+        restaurant_id=restaurant_id
+    ).order_by('-created_at')
+
+    average_rating = reviews.aggregate(
+        average=Avg('rating')
+    )['average']
+
+    return Response({
+        "average_rating": round(float(average_rating), 1)
+        if average_rating is not None else 0,
+
+        "total_reviews": reviews.count(),
+
+        "reviews": [
+            {
+                "customer_name": review.customer_name,
+                "rating": review.rating,
+                "comment": review.comment,
+                "created_at": review.created_at,
+            }
+            for review in reviews
+        ]
     })

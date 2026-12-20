@@ -23,6 +23,19 @@ urlpatterns = [
         name='track_order'
     ),
 
+    # Customer Reviews and Ratings
+    path(
+        'reviews/submit/',
+        views.submit_review,
+        name='submit_review'
+    ),
+
+    path(
+        'reviews/<int:restaurant_id>/',
+        views.restaurant_reviews,
+        name='restaurant_reviews'
+    ),
+
     # Restaurant Profile
     path(
         'restaurant/profile/',

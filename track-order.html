@@ -53,13 +53,18 @@ h2 {
     margin-bottom: 25px;
 }
 
-input {
+input, textarea {
     width: 100%;
     padding: 14px;
     margin: 9px 0;
     border: 1px solid #ddd;
     border-radius: 8px;
     font-size: 16px;
+}
+
+textarea {
+    resize: vertical;
+    min-height: 100px;
 }
 
 button {
@@ -77,6 +82,11 @@ button {
 
 button:hover {
     background: #dc681b;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 #result {
@@ -166,6 +176,54 @@ button:hover {
     color: #888;
 }
 
+.review-box {
+    margin-top: 25px;
+    padding: 22px;
+    background: #fff8f1;
+    border-radius: 12px;
+}
+
+.review-box h3 {
+    text-align: center;
+    color: #f07824;
+}
+
+.stars {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin: 20px 0;
+}
+
+.star {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: #ccc;
+    font-size: 36px;
+    border: none;
+    cursor: pointer;
+}
+
+.star:hover {
+    background: transparent;
+}
+
+.star.selected {
+    color: #f5a623;
+}
+
+.review-message {
+    text-align: center;
+    font-weight: bold;
+    margin-top: 12px;
+}
+
+.success {
+    color: #219653;
+}
+
 </style>
 </head>
 
@@ -198,7 +256,9 @@ Check your restaurant order status in real time.
     placeholder="Enter Customer Name"
 >
 
-<button onclick="trackOrder()">Track My Order</button>
+<button id="trackButton" onclick="trackOrder()">
+    Track My Order
+</button>
 
 <div id="result"></div>
 
@@ -210,6 +270,10 @@ Check your restaurant order status in real time.
 const API = "https://smartdine-backend-qxzb.onrender.com/api/";
 
 let trackingTimer = null;
+let selectedRating = 0;
+let currentOrderId = null;
+let currentCustomerName = null;
+let reviewSubmitted = false;
 
 const stages = [
     "Pending",
@@ -234,13 +298,22 @@ async function trackOrder() {
 
     clearInterval(trackingTimer);
 
+    currentOrderId = orderId;
+    currentCustomerName = customerName;
+    reviewSubmitted = false;
+    selectedRating = 0;
+
     result.innerHTML = "<p>Loading order...</p>";
 
     await fetchOrderStatus(orderId, customerName);
 
-    trackingTimer = setInterval(() => {
-        fetchOrderStatus(orderId, customerName);
-    }, 10000);
+    if (document.getElementById("result").dataset.status !== "Completed" &&
+        document.getElementById("result").dataset.status !== "Rejected") {
+
+        trackingTimer = setInterval(() => {
+            fetchOrderStatus(orderId, customerName);
+        }, 10000);
+    }
 }
 
 async function fetchOrderStatus(orderId, customerName) {
@@ -334,6 +407,60 @@ function displayOrder(data) {
         content += `</div>`;
     }
 
+    if (data.status === "Completed" && !reviewSubmitted) {
+
+        content += `
+            <div class="review-box">
+
+                <h3>How was your experience?</h3>
+
+                <p class="small">
+                    Please rate your restaurant experience.
+                </p>
+
+                <div class="stars">
+                    ${[1,2,3,4,5].map(n => `
+                        <button
+                            type="button"
+                            class="star"
+                            id="star${n}"
+                            onclick="selectRating(${n})"
+                            aria-label="${n} stars"
+                        >★</button>
+                    `).join("")}
+                </div>
+
+                <textarea
+                    id="reviewComment"
+                    maxlength="1000"
+                    placeholder="Write your review (optional)..."
+                ></textarea>
+
+                <button
+                    id="submitReviewButton"
+                    onclick="submitReview()"
+                >
+                    Submit Review
+                </button>
+
+                <div id="reviewMessage"
+                     class="review-message"></div>
+
+            </div>
+        `;
+    }
+
+    if (reviewSubmitted) {
+        content += `
+            <div class="review-box">
+                <h3>Thank you for your review!</h3>
+                <p class="review-message success">
+                    Your feedback has been submitted successfully.
+                </p>
+            </div>
+        `;
+    }
+
     content += `
         <p class="small">
             Order status refreshes automatically every 10 seconds.
@@ -341,6 +468,91 @@ function displayOrder(data) {
     `;
 
     result.innerHTML = content;
+    result.dataset.status = data.status;
+}
+
+function selectRating(rating) {
+
+    selectedRating = rating;
+
+    for (let i = 1; i <= 5; i++) {
+
+        const star = document.getElementById("star" + i);
+
+        if (star) {
+            star.classList.toggle("selected", i <= rating);
+        }
+    }
+}
+
+async function submitReview() {
+
+    const message = document.getElementById("reviewMessage");
+    const button = document.getElementById("submitReviewButton");
+
+    if (selectedRating < 1 || selectedRating > 5) {
+        message.className = "review-message error";
+        message.textContent = "Please select a star rating.";
+        return;
+    }
+
+    const comment = document.getElementById("reviewComment").value.trim();
+
+    button.disabled = true;
+    button.textContent = "Submitting...";
+
+    try {
+
+        const response = await fetch(API + "reviews/submit/", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                order_id: currentOrderId,
+                customer_name: currentCustomerName,
+                rating: selectedRating,
+                comment: comment
+            })
+
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Unable to submit review.");
+        }
+
+        reviewSubmitted = true;
+
+        message.className = "review-message success";
+        message.textContent = "Review submitted successfully!";
+
+        const params = new URLSearchParams({
+            order_id: currentOrderId,
+            customer_name: currentCustomerName
+        });
+
+        const statusResponse = await fetch(
+            API + "track-order/?" + params.toString()
+        );
+
+        if (statusResponse.ok) {
+            const orderData = await statusResponse.json();
+            displayOrder(orderData);
+        }
+
+    } catch (error) {
+
+        message.className = "review-message error";
+        message.textContent = error.message;
+
+        button.disabled = false;
+        button.textContent = "Submit Review";
+    }
 }
 
 function escapeHTML(value) {
